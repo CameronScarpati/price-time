@@ -51,6 +51,11 @@ export class Engine {
   /** The order the venue announced most recently (external mode), which is
    * the one whose matching step is under way. */
   private lastArrival: OrderId | null = null;
+  /** A market order whose matching step is under way (external mode). The
+   * venue announces it with a placeholder price and nothing to rest, so it
+   * is held here and never enters the book. `remaining` is the remainder the
+   * venue last stated for it. */
+  private marketArrival: { id: OrderId; remaining: Sats } | null = null;
 
   constructor(authority: MatchAuthority) {
     this.authority = authority;
@@ -241,6 +246,7 @@ export class Engine {
 
   private seed(orders: SeedOrder[], events: EngineEvent[]): void {
     this.lastArrival = null;
+    this.marketArrival = null;
     this.store.clear();
     this.bids.ticks.length = 0;
     this.bids.levels.clear();
@@ -278,9 +284,17 @@ export class Engine {
   }
 
   private rest(cmd: RestCmd, events: EngineEvent[]): void {
-    // Even an announcement we cannot rest (a market order's placeholder
-    // price) starts that order's matching step.
+    // The venue matches one incoming order at a time, so any announcement
+    // starts that order's matching step and ends the one before it.
     this.lastArrival = cmd.id;
+    this.marketArrival = null;
+    if (cmd.sats === 0 && isValidTick(cmd.tick)) {
+      // A market order: Bitstamp announces it at a placeholder price
+      // (999999999.00) with amount 0. There is nothing to rest and nothing
+      // wrong with the message, so it is neither enqueued nor counted.
+      this.marketArrival = { id: cmd.id, remaining: 0 };
+      return;
+    }
     if (!isValidSats(cmd.sats) || !isValidTick(cmd.tick)) {
       this.countAnomaly("invalid-external-value", cmd.id, events);
       return;
