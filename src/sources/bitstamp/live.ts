@@ -4,6 +4,7 @@ import type { RawMessage, RawOrderMessage, RawSnapshot } from "./messages";
 import { normalizeOrderMessage, normalizeSnapshot, normalizeTradeMessage } from "./normalize";
 import type { Instrument } from "./normalize";
 import { parseDecimal } from "./decimal";
+import { firstOrderMicro, snapshotCoversStream } from "./coverage";
 
 export interface LiveSourceConfig {
   instrument: Instrument;
@@ -19,6 +20,8 @@ export interface LiveSourceConfig {
  * subsumes anything this old, and idempotent apply makes trimming safe. */
 const BUFFER_CAP = 100_000;
 const SNAPSHOT_RETRY_MS = 2_000;
+/** Wait before asking again for a snapshot the buffer does not cover yet. */
+const SNAPSHOT_COVER_RETRY_MS = 300;
 const RECONNECT_BACKOFF_BASE_MS = 1_000;
 const RECONNECT_BACKOFF_MAX_MS = 30_000;
 
@@ -27,6 +30,8 @@ const RECONNECT_BACKOFF_MAX_MS = 30_000;
  *
  *  - Subscribe first, buffer everything, then fetch the group=2 snapshot and
  *    replay the buffer through the engine's idempotent external commands.
+ *    A snapshot older than the first buffered order message is not used: it
+ *    is fetched again until the buffer covers it (see coverage.ts).
  *  - Verify the event_id chain on every order message. Any broken link is a
  *    gap, and a gap means the book is thrown away and re-seeded. There is no
  *    code path that patches across a gap — that absence is deliberate.
@@ -62,6 +67,8 @@ export class BitstampLiveSource implements FlowSource {
     trades: 0,
     gaps: 0,
     reseeds: 0,
+    /** Snapshots fetched again because the buffer did not reach back to them. */
+    staleSnapshots: 0,
     reconnects: 0,
     divergenceReseeds: 0,
     subtypes: new Map<number, number>(),
@@ -194,6 +201,20 @@ export class BitstampLiveSource implements FlowSource {
     }
     if (generation !== this.generation) return;
 
+    // The venue can serve a book older than the first message buffered here.
+    // Whatever was cancelled in between is in that snapshot and in no message
+    // we hold, so seeding from it would plant orders nothing can remove. The
+    // buffer keeps filling while a fresher snapshot is fetched.
+    const snapMicro = Number(snapshot.microtimestamp);
+    if (!snapshotCoversStream(snapMicro, firstOrderMicro(this.buffer))) {
+      this.stats.staleSnapshots++;
+      this.snapshotTimer = setTimeout(
+        () => void this.fetchSnapshotAndDrain(generation),
+        SNAPSHOT_COVER_RETRY_MS,
+      );
+      return;
+    }
+
     this.emit({
       type: "command",
       cmd: { kind: "seed", orders: normalizeSnapshot(snapshot, this.instrument) },
@@ -205,7 +226,6 @@ export class BitstampLiveSource implements FlowSource {
     // already saw die. Applying those resurrects dead orders as phantoms that
     // cross the book. Deletions are always safe (unknown ids are ignored);
     // state-bearing events strictly older than the snapshot are dropped.
-    const snapMicro = Number(snapshot.microtimestamp);
     const buffered = this.buffer;
     this.buffer = [];
     for (const event of buffered) {

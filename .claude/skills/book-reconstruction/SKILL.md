@@ -16,7 +16,12 @@ either hit during the build or the brief documents from real systems.
    every normalized event from that moment.
 2. Fetch `order_book/<pair>/?group=2`. Entries are `[price, amount, order_id]`;
    listing order within a price IS queue order (verified: ascending ids).
-3. Apply the snapshot as one `seed` command.
+3. Check that the buffer covers the snapshot: its `microtimestamp` must fall in
+   a later millisecond than the first buffered order message
+   (`snapshotCoversStream`). The REST book can be served hundreds of
+   milliseconds stale, and an order cancelled in that window would be seeded
+   with no message left to remove it. If it is not covered, fetch again.
+   Then apply the snapshot as one `seed` command.
 4. Drain the buffer through the engine's idempotent external commands, with the
    timestamp rule below.
 5. Only then report `flowing`.

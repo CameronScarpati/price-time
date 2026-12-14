@@ -220,6 +220,17 @@ deletions always apply (unknown ids are ignored), but rests and reduces strictly
 older than the snapshot's `microtimestamp` are dropped. Venue event stamps and the
 snapshot stamp share the venue's clock, which is what makes the comparison sound.
 
+The same clock exposes a second trap, found when a soak that had read well began
+to fail. The REST book can be served stale: the bundled replay session's
+snapshot is 701 ms older than the first message its socket delivered. An
+order cancelled inside that window is in the snapshot, the message that removed
+it went by before the buffer began, and the chain is unbroken, so nothing ever
+takes it out. So a snapshot is used only when the buffer covers it, which
+means it falls in a later millisecond than the first buffered order message
+(stream stamps are whole milliseconds). Otherwise it is fetched again while
+the buffer keeps filling. This is still seeding and not a patch: no book
+exists until a covered snapshot arrives.
+
 **Gap detection.** Maintain the `event_id` chain. Any message whose `pre_event_id`
 does not equal the last seen `event_id` is a gap. On gap: discard the book,
 re-seed from REST. Never patch across a gap — every patched book is a book that

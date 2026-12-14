@@ -97,6 +97,7 @@ describe.runIf(process.env.SOAK === "1")("live reconstruction soak", () => {
           trades: source.stats.trades,
           gaps: source.stats.gaps,
           reseeds: source.stats.reseeds,
+          staleSnapshots: source.stats.staleSnapshots,
           reconnects: source.stats.reconnects,
           divergenceReseeds: source.stats.divergenceReseeds,
           subtypes: Object.fromEntries(source.stats.subtypes),
