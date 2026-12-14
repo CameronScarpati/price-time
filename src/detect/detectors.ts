@@ -81,7 +81,7 @@ export class Detectors {
       } else if (event.kind === "canceled") {
         this.msgTimes.push(nowMs);
         this.cancelTimes.push(nowMs);
-      } else if (event.kind === "rested" || event.kind === "resized") {
+      } else if (event.kind === "rested" || event.kind === "resized" || event.kind === "taken") {
         this.msgTimes.push(nowMs);
       }
     }
