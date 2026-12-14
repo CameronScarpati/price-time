@@ -315,6 +315,21 @@ export class Engine {
       return;
     }
     const slot = this.store.slotOf(cmd.id);
+    const market = this.marketArrival;
+    if (slot === NIL && market !== null && market.id === cmd.id) {
+      // A market order's own report of a fill. It never rested, so there is
+      // nothing to adopt: the report says what the fill took and what the
+      // venue now holds for the order, at the price of that fill. The
+      // maker's report of the same fill is the print.
+      if (cmd.tradedSats > 0) {
+        events.push({
+          kind: "taken", id: cmd.id, side: cmd.side, tick: cmd.tick,
+          sats: cmd.tradedSats, remaining: cmd.sats, seq: this.seq++,
+        });
+      }
+      market.remaining = cmd.sats;
+      return;
+    }
     if (slot === NIL) {
       // An order from before our snapshot that we're only now hearing about:
       // adopt it at the venue's stated remaining rather than erroring.

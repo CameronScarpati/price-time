@@ -176,11 +176,14 @@ export interface TakenEvent {
   kind: "taken";
   id: OrderId;
   side: Side;
-  /** Where the taker rests: its own limit, not the execution price. */
+  /** Where the taker rests: its own limit, not the execution price. A
+   * market order rests nowhere, and for it this is the price of the fill. */
   tick: PriceTick;
   /** Quantity this report took off the taker. */
   sats: Sats;
-  /** The taker's quantity after it; 0 means it left the book. */
+  /** The taker's quantity after it; 0 means it left the book. For a market
+   * order, the remainder the venue states, which does not always step down
+   * by exactly what traded. */
   remaining: Sats;
   seq: Seq;
 }
