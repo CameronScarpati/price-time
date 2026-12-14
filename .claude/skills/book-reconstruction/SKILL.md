@@ -94,3 +94,10 @@ snapshot with >90% per-order queue identity.
 arrival order, and pre-snapshot messages appear before the snapshot line) and
 the same timestamp rule. If you change the seeding procedure, change both, or
 the golden test will catch you.
+
+One difference is deliberate. A live source refetches a snapshot its buffer
+does not cover; a recording cannot. So for a capture whose snapshot predates
+its first order message, the replay seed leaves out the snapshot orders that
+no message names and the closing snapshot no longer holds
+(`ordersLostBeforeStream`). That is a choice about what to seed, made before
+any book exists. It is not a patch to a running book.

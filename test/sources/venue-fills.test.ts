@@ -18,10 +18,11 @@ import { ReplaySource } from "../../src/sources/replay/player";
  *
  * The check is an exact join against the venue's own prints on (maker id,
  * price, size, aggressor), which is stricter than bounding each trade's
- * distance from the touch. A touch bound cannot be the test here: a replayed
- * book carries snapshot orders that no message ever names and the closing
- * snapshot no longer holds, and a replay has no crossed-book guard to remove
- * them, while a taker mid-step rests inside the spread. Either can put the
+ * distance from the touch. A touch bound cannot be the test here: a taker
+ * mid-step rests inside the spread, and a replay has no crossed-book guard,
+ * so an order the snapshot holds past its cancellation can sit at the touch
+ * for as long as the recording runs (the replay seed leaves out the ones it
+ * can prove were lost, which needs a closing snapshot). Either can put the
  * reconstructed touch more than a dollar from where the venue traded while
  * every print is correct.
  */
