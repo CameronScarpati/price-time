@@ -100,8 +100,12 @@ project's spine — market state crosses it only as a packed, transferred
 - `order_changed` can carry a **price change** — a real venue modify. It must
   relocate the order to the back of the new level (cancel + re-add), never
   resize in place.
-- `order_deleted` can name an order that never rested, priced off the cent
-  grid (a recorded `63941.91523761`); a deletion is applied by id alone.
+- A market order never rests. It is announced by `order_created` at the
+  placeholder price `999999999.00` with amount 0, reports each fill by
+  `order_changed` at that fill's price, and ends with an `order_deleted` that
+  carries `amount_traded` 0 and its volume-weighted average fill price, which
+  is off the cent grid (a recorded `63941.91523761`). A deletion is applied
+  by id alone, so that price is never parsed.
 - `live_orders` messages form a verified hash chain (`pre_event_id` →
   `event_id`); ~100–160 msg/s quiet, 99.7% of deletions are cancels.
 - `group=2` REST snapshots list same-price orders in queue order (ascending id),

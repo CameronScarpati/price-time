@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import { Engine } from "../../src/engine/engine";
 import { NIL } from "../../src/engine/store";
 import { Side, type EngineEvent } from "../../src/engine/types";
-import type { RawOrderMessage } from "../../src/sources/bitstamp/messages";
+import { parseDecimal } from "../../src/sources/bitstamp/decimal";
+import { isOrderMessage, type RawOrderMessage } from "../../src/sources/bitstamp/messages";
 import { BTCUSD, normalizeOrderMessage } from "../../src/sources/bitstamp/normalize";
 import { parseCapture } from "../../src/sources/replay/format";
 import { ReplaySource } from "../../src/sources/replay/player";
@@ -171,5 +172,33 @@ describe("a venue market order through the external engine", () => {
     const taken = forMarketOrder.reduce((sum, e) => sum + (e.kind === "taken" ? e.sats : 0), 0);
     // The sum of amount_traded over the venue's eighteen reports.
     expect(taken).toBe(363_812_937);
+  });
+
+  it("the off-grid price on its deletion is its volume-weighted average fill price", () => {
+    const records = parseCapture(
+      gunzipSync(
+        readFileSync(fileURLToPath(new URL("../../public/replay/session.jsonl.gz", import.meta.url))),
+      ).toString("utf8"),
+    );
+    let notional = 0n;
+    let traded = 0n;
+    let deletionPrice = "";
+    for (const record of records) {
+      if (record.type !== "msg" || !isOrderMessage(record.data)) continue;
+      const d = record.data.data;
+      if (d.id !== MARKET_ID) continue;
+      if (record.data.event === "order_changed") {
+        const sats = BigInt(parseDecimal(d.amount_traded, BTCUSD.amountDecimals));
+        notional += sats * BigInt(parseDecimal(d.price_str, BTCUSD.priceDecimals));
+        traded += sats;
+      } else if (record.data.event === "order_deleted") {
+        deletionPrice = d.price_str;
+        expect(d.amount_traded).toBe("0");
+      }
+    }
+    expect(deletionPrice).toBe("63941.91523761");
+    // Cents times 1e8, truncated to the venue's eight decimals of a dollar.
+    const averageE8 = (notional * 1_000_000n) / traded;
+    expect(averageE8).toBe(6_394_191_523_761n);
   });
 });
