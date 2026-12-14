@@ -138,6 +138,77 @@ describe("a venue market order through the external engine", () => {
     expect(engine.bestBid()).toBe(6393800);
   });
 
+  describe("a market sell, announced with its size at price 0.00", () => {
+    const SELL = 2082607786283009;
+    const sell = (event: RawOrderMessage["event"], price: string, amount: string, traded: string) =>
+      message(event, price, amount, traded, SELL, 1);
+
+    it("its announcement is an arrival that cannot rest, and no anomaly", () => {
+      const engine = seededEngine();
+      const events = engine.apply(
+        normalizeOrderMessage(sell("order_created", "0.00", "1.10042093", "0"), BTCUSD),
+      );
+      expect(kinds(events)).toEqual([]);
+      expect(engine.anomalies.size).toBe(0);
+      expect(engine.store.slotOf(SELL)).toBe(NIL);
+    });
+
+    it("its reports take from the taker and never put an ask at the bid", () => {
+      const engine = seededEngine();
+      const all: EngineEvent[] = [];
+      for (const m of [
+        sell("order_created", "0.00", "1.10042093", "0"),
+        sell("order_changed", "63938.00", "0.60042093", "0.50000000"),
+      ]) {
+        all.push(...engine.apply(normalizeOrderMessage(m, BTCUSD)));
+      }
+      expect(all).toMatchObject([
+        { kind: "taken", id: SELL, side: Side.Ask, tick: 6393800, sats: 50_000_000, remaining: 60_042_093 },
+      ]);
+      expect(engine.store.slotOf(SELL)).toBe(NIL);
+      expect(engine.bestAsk()).toBe(6393900);
+      expect(engine.anomalies.size).toBe(0);
+    });
+
+    it("a deletion that carries the last fill ends the step as a fill", () => {
+      const engine = seededEngine();
+      const all: EngineEvent[] = [];
+      for (const m of [
+        sell("order_created", "0.00", "1.10042093", "0"),
+        sell("order_changed", "63938.00", "0.60042093", "0.50000000"),
+        sell("order_deleted", "63938.00", "0", "0.60042093"),
+      ]) {
+        all.push(...engine.apply(normalizeOrderMessage(m, BTCUSD)));
+      }
+      expect(all).toMatchObject([
+        { kind: "taken", sats: 50_000_000, remaining: 60_042_093 },
+        { kind: "taken", id: SELL, side: Side.Ask, sats: 60_042_093, remaining: 0 },
+      ]);
+      expect(engine.anomalies.size).toBe(0);
+    });
+
+    it("filled by one maker, it is announced and deleted with no report between", () => {
+      const engine = seededEngine();
+      const all: EngineEvent[] = [];
+      for (const m of [
+        sell("order_created", "0.00", "0.25000000", "0"),
+        sell("order_deleted", "63938.00", "0", "0.25000000"),
+      ]) {
+        all.push(...engine.apply(normalizeOrderMessage(m, BTCUSD)));
+      }
+      expect(all).toMatchObject([{ kind: "taken", id: SELL, side: Side.Ask, sats: 25_000_000, remaining: 0 }]);
+      expect(engine.anomalies.size).toBe(0);
+    });
+
+    it("a price of 0.00 on a buy is still a value the book cannot hold", () => {
+      const engine = seededEngine();
+      const events = engine.apply(
+        normalizeOrderMessage(message("order_created", "0.00", "1.00000000", "0", 77), BTCUSD),
+      );
+      expect(kinds(events)).toEqual(["invalid-external-value"]);
+    });
+  });
+
   it("a remainder the venue drops with the deletion is unfilled, not canceled", () => {
     const engine = seededEngine();
     const all: EngineEvent[] = [];

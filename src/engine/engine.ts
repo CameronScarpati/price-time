@@ -51,11 +51,12 @@ export class Engine {
   /** The order the venue announced most recently (external mode), which is
    * the one whose matching step is under way. */
   private lastArrival: OrderId | null = null;
-  /** A market order whose matching step is under way (external mode). The
-   * venue announces it with a placeholder price and nothing to rest, so it
-   * is held here and never enters the book. `remaining` is the remainder the
-   * venue last stated for it. */
-  private marketArrival: { id: OrderId; side: Side; remaining: Sats } | null = null;
+  /** A market order whose matching step is under way (external mode) and
+   * which has nothing the book can hold: a buy announced with no size, or a
+   * sell announced at price 0. It is held here and never enters the book.
+   * `remaining` is the remainder the venue last stated for it, and `tick`
+   * the price the venue last gave for it. */
+  private marketArrival: { id: OrderId; side: Side; tick: PriceTick; remaining: Sats } | null = null;
 
   constructor(authority: MatchAuthority) {
     this.authority = authority;
@@ -288,11 +289,16 @@ export class Engine {
     // starts that order's matching step and ends the one before it.
     this.lastArrival = cmd.id;
     this.marketArrival = null;
-    if (cmd.sats === 0 && isValidTick(cmd.tick)) {
-      // A market order: Bitstamp announces it at a placeholder price
-      // (999999999.00) with amount 0. There is nothing to rest and nothing
-      // wrong with the message, so it is neither enqueued nor counted.
-      this.marketArrival = { id: cmd.id, side: cmd.side, remaining: 0 };
+    const unsized = cmd.sats === 0 && isValidTick(cmd.tick);
+    const unpriced = cmd.tick === 0 && cmd.side === Side.Ask && (cmd.sats === 0 || isValidSats(cmd.sats));
+    if (unsized || unpriced) {
+      // A market order with nothing the book can hold. Bitstamp announces a
+      // market buy at a placeholder price (999999999.00), sometimes with
+      // amount 0, and a market sell at price 0.00 with its size. A sell at
+      // no price takes whatever bids there are and cannot rest. There is
+      // nothing wrong with either message, so the order is neither enqueued
+      // nor counted. A buy at 0.00 is not this: it could never trade.
+      this.marketArrival = { id: cmd.id, side: cmd.side, tick: cmd.tick, remaining: cmd.sats };
       return;
     }
     if (!isValidSats(cmd.sats) || !isValidTick(cmd.tick)) {
@@ -328,6 +334,7 @@ export class Engine {
         });
       }
       market.remaining = cmd.sats;
+      market.tick = cmd.tick;
       return;
     }
     if (slot === NIL) {
@@ -408,11 +415,20 @@ export class Engine {
     const market = this.marketArrival;
     if (slot === NIL && market !== null && market.id === cmd.id) {
       // The end of a market order's step. It never rested, so nothing was
-      // cancelled and no known order is missing. A remainder the venue
+      // cancelled and no known order is missing. A deletion that carries a
+      // traded quantity is the order's own report of its last fill. A
+      // deletion's price is not parsed, so that fill is reported at the
+      // price the venue last gave for the order. A remainder the venue
       // dropped with the deletion went unfilled, as an internal market
       // order's does.
       this.marketArrival = null;
-      const left = market.remaining - cmd.tradedSats;
+      const left = Math.max(market.remaining - cmd.tradedSats, 0);
+      if (cmd.tradedSats > 0) {
+        events.push({
+          kind: "taken", id: cmd.id, side: market.side, tick: market.tick,
+          sats: cmd.tradedSats, remaining: left, seq: this.seq++,
+        });
+      }
       if (left > 0) {
         events.push({
           kind: "unfilled", id: cmd.id, side: market.side, sats: left, seq: this.seq++,

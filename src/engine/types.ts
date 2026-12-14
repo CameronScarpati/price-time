@@ -177,7 +177,9 @@ export interface TakenEvent {
   id: OrderId;
   side: Side;
   /** Where the taker rests: its own limit, not the execution price. A
-   * market order rests nowhere, and for it this is the price of the fill. */
+   * market order rests nowhere, and for it this is the price of the fill,
+   * or, for a fill its deletion reports, the price the venue last gave for
+   * the order (0 when a market sell has reported nothing else). */
   tick: PriceTick;
   /** Quantity this report took off the taker. */
   sats: Sats;
