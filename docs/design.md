@@ -260,6 +260,16 @@ The brief's acceptance benchmark stands: **reconstructed BBO matches the venue
 within one tick continuously for an hour** (soak harness, §12), and chain
 continuity plus divergence stats are recorded in the same run.
 
+The comparison is made at the reference's own moment. The REST book carries a
+timestamp, and when measured against a busy market it trailed the stream by
+between 0.2 and 1.8 seconds. Held against the local book as it stood when the
+response arrived, a correct book agreed with it in fewer than half the samples;
+held against the local book of the reference's timestamp, the same book agreed
+in 42 of 43. So the source keeps the local top of book after each recent
+message (`asof.ts`), and both the guard and the soak compare the reference with
+the entry for its timestamp. A reference older than the current seed is not
+evidence about this book and is not counted either way.
+
 ---
 
 ## 6. Synthetic source
