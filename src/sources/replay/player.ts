@@ -1,5 +1,7 @@
 import type { FlowSource, SourceEvent, SourceSink } from "../source";
+import { snapshotCoversStream } from "../bitstamp/coverage";
 import { isOrderMessage, isTradeMessage } from "../bitstamp/messages";
+import type { RawSnapshot } from "../bitstamp/messages";
 import { normalizeOrderMessage, normalizeSnapshot, normalizeTradeMessage } from "../bitstamp/normalize";
 import type { Instrument } from "../bitstamp/normalize";
 import type { CaptureRecord } from "./format";
@@ -11,6 +13,55 @@ import type { CaptureRecord } from "./format";
  * source reports down — the pipeline hands off to synthetic rather than
  * looping, because a loop is a lie about a market that never repeats.
  */
+/**
+ * Snapshot orders that a recording cannot account for. Empty for a capture
+ * whose snapshot its stream covers, which is every capture the tool records
+ * now.
+ *
+ * An older capture can hold a snapshot that predates its first order
+ * message (see ../bitstamp/coverage.ts). A live source fetches again; a
+ * recording has only what it recorded. It does hold two more venue facts,
+ * though: an unbroken chain of messages, and a closing snapshot. A snapshot
+ * order that no message in the chain names, and that the closing snapshot no
+ * longer lists, left the venue's book somewhere the recording did not see.
+ * Seeded, it would rest for the whole replay with nothing to remove it,
+ * and the ones near the touch hold the book crossed for minutes.
+ *
+ * So such orders are left out of the seed. This is a decision about what to
+ * seed, taken from the venue's own records before any book exists. It is
+ * not a patch to a running book: nothing is removed mid-stream, and an
+ * order any message names is seeded and left to the stream. One limit is
+ * real: an order cancelled between the last message and the closing
+ * snapshot looks the same from here, and is left out as well.
+ */
+export function ordersLostBeforeStream(records: readonly CaptureRecord[]): Set<number> {
+  const lost = new Set<number>();
+  let snapshot: RawSnapshot | null = null;
+  let closing: RawSnapshot | null = null;
+  let firstMicro: number | null = null;
+  const named = new Set<number>();
+  for (const record of records) {
+    if (record.type === "snapshot") snapshot ??= record.data;
+    else if (record.type === "closing_snapshot") closing = record.data;
+    else if (record.type === "msg" && isOrderMessage(record.data)) {
+      firstMicro ??= Number(record.data.data.microtimestamp);
+      named.add(record.data.data.id);
+    }
+  }
+  if (snapshot === null || closing === null) return lost;
+  if (snapshotCoversStream(Number(snapshot.microtimestamp), firstMicro)) return lost;
+  const atClose = new Set<number>();
+  for (const [, , id] of closing.bids) atClose.add(Number(id));
+  for (const [, , id] of closing.asks) atClose.add(Number(id));
+  for (const side of [snapshot.bids, snapshot.asks]) {
+    for (const [, , idText] of side) {
+      const id = Number(idText);
+      if (!named.has(id) && !atClose.has(id)) lost.add(id);
+    }
+  }
+  return lost;
+}
+
 export class ReplaySource implements FlowSource {
   readonly kind = "replay" as const;
 
@@ -29,6 +80,8 @@ export class ReplaySource implements FlowSource {
    * (caught by the golden test against a real capture). */
   private preSeedBuffer: SourceEvent[] = [];
   private seeded = false;
+  /** Snapshot orders the recording cannot account for; not seeded. */
+  private lost: Set<number> = new Set();
 
   constructor(records: CaptureRecord[], instrument: Instrument, speed = 1) {
     this.records = records;
@@ -42,6 +95,7 @@ export class ReplaySource implements FlowSource {
     this.consumedMs = 0;
     this.preSeedBuffer = [];
     this.seeded = false;
+    this.lost = ordersLostBeforeStream(this.records);
     sink({ type: "status", status: { phase: "seeding" } });
     this.pump();
   }
@@ -123,11 +177,16 @@ export class ReplaySource implements FlowSource {
 
   private toEvent(record: CaptureRecord): SourceEvent | null {
     switch (record.type) {
-      case "snapshot":
+      case "snapshot": {
+        const orders = normalizeSnapshot(record.data, this.instrument);
         return {
           type: "command",
-          cmd: { kind: "seed", orders: normalizeSnapshot(record.data, this.instrument) },
+          cmd: {
+            kind: "seed",
+            orders: this.lost.size === 0 ? orders : orders.filter((o) => !this.lost.has(o.id)),
+          },
         };
+      }
       case "msg":
         if (isOrderMessage(record.data)) {
           return { type: "command", cmd: normalizeOrderMessage(record.data, this.instrument) };
