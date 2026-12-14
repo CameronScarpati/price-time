@@ -101,6 +101,36 @@ describe("a venue market order through the external engine", () => {
     ]);
   });
 
+  it("its deletion ends the step: not a cancel, not an unknown order", () => {
+    const engine = seededEngine();
+    const all: EngineEvent[] = [];
+    for (const m of [
+      message("order_created", "999999999.00", "0", "0"),
+      message("order_changed", "63939.00", "3.50071525", "0.13758000"),
+      message("order_changed", "63944.99", "0", "0.95649522"),
+      message("order_deleted", "63941.91523761", "0", "0"),
+    ]) {
+      all.push(...engine.apply(normalizeOrderMessage(m, BTCUSD)));
+    }
+    expect(kinds(all)).toEqual(["taken", "taken"]);
+    expect(engine.anomalies.size).toBe(0);
+  });
+
+  it("a remainder the venue drops with the deletion is unfilled, not canceled", () => {
+    const engine = seededEngine();
+    const all: EngineEvent[] = [];
+    for (const m of [
+      message("order_created", "999999999.00", "0", "0"),
+      message("order_changed", "63939.00", "3.50071525", "0.13758000"),
+      message("order_deleted", "63939.00", "0", "0"),
+    ]) {
+      all.push(...engine.apply(normalizeOrderMessage(m, BTCUSD)));
+    }
+    expect(kinds(all)).toEqual(["taken", "unfilled"]);
+    expect(all[1]).toMatchObject({ kind: "unfilled", id: MARKET_ID, side: Side.Bid, sats: 350_071_525 });
+    expect(engine.anomalies.size).toBe(0);
+  });
+
   it("the next arrival ends a market order's step", () => {
     const engine = seededEngine();
     engine.apply(normalizeOrderMessage(message("order_created", "999999999.00", "0", "0"), BTCUSD));
@@ -118,5 +148,28 @@ describe("a venue market order through the external engine", () => {
       kind: "rest", id: 9, side: Side.Bid, tick: 6393700, sats: -5, micro: 5,
     });
     expect(kinds(events)).toEqual(["invalid-external-value"]);
+  });
+
+  it("the bundled session's market order raises nothing and never rests", () => {
+    const records = parseCapture(
+      gunzipSync(
+        readFileSync(fileURLToPath(new URL("../../public/replay/session.jsonl.gz", import.meta.url))),
+      ).toString("utf8"),
+    );
+    const engine = new Engine("external");
+    const forMarketOrder: EngineEvent[] = [];
+    new ReplaySource(records, BTCUSD, Infinity).start((event) => {
+      if (event.type !== "command") return;
+      const events = engine.apply(event.cmd);
+      if ("id" in event.cmd && event.cmd.id === MARKET_ID) forMarketOrder.push(...events);
+    });
+    expect(engine.anomalies.get("invalid-external-value") ?? 0).toBe(0);
+    expect(engine.anomalies.get("reduce-unknown-order") ?? 0).toBe(0);
+    expect(engine.unexpectedAnomalyCount()).toBe(0);
+    // Eighteen fill reports, and nothing else: no rest, no cancel, no anomaly.
+    expect(kinds(forMarketOrder)).toEqual(new Array(18).fill("taken"));
+    const taken = forMarketOrder.reduce((sum, e) => sum + (e.kind === "taken" ? e.sats : 0), 0);
+    // The sum of amount_traded over the venue's eighteen reports.
+    expect(taken).toBe(363_812_937);
   });
 });

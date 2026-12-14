@@ -55,7 +55,7 @@ export class Engine {
    * venue announces it with a placeholder price and nothing to rest, so it
    * is held here and never enters the book. `remaining` is the remainder the
    * venue last stated for it. */
-  private marketArrival: { id: OrderId; remaining: Sats } | null = null;
+  private marketArrival: { id: OrderId; side: Side; remaining: Sats } | null = null;
 
   constructor(authority: MatchAuthority) {
     this.authority = authority;
@@ -292,7 +292,7 @@ export class Engine {
       // A market order: Bitstamp announces it at a placeholder price
       // (999999999.00) with amount 0. There is nothing to rest and nothing
       // wrong with the message, so it is neither enqueued nor counted.
-      this.marketArrival = { id: cmd.id, remaining: 0 };
+      this.marketArrival = { id: cmd.id, side: cmd.side, remaining: 0 };
       return;
     }
     if (!isValidSats(cmd.sats) || !isValidTick(cmd.tick)) {
@@ -405,6 +405,21 @@ export class Engine {
 
   private remove(cmd: RemoveCmd, events: EngineEvent[]): void {
     const slot = this.store.slotOf(cmd.id);
+    const market = this.marketArrival;
+    if (slot === NIL && market !== null && market.id === cmd.id) {
+      // The end of a market order's step. It never rested, so nothing was
+      // cancelled and no known order is missing. A remainder the venue
+      // dropped with the deletion went unfilled, as an internal market
+      // order's does.
+      this.marketArrival = null;
+      const left = market.remaining - cmd.tradedSats;
+      if (left > 0) {
+        events.push({
+          kind: "unfilled", id: cmd.id, side: market.side, sats: left, seq: this.seq++,
+        });
+      }
+      return;
+    }
     if (slot === NIL) {
       // Deletion of an order that predates our snapshot: expected, ignored.
       this.countAnomaly("remove-unknown-order", cmd.id, events);
