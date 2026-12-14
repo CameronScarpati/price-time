@@ -55,11 +55,17 @@ soak test; the divergence guard remains as defense in depth.)
 ids (verified live: a trade's maker id matched an `order_changed` with the same
 `amount_traded` at the same microtimestamp).
 
-**Aggressors that rest are visible.** An arriving order that partially fills and
-rests appears in `live_orders` with its fill history (`order_changed` on arrival
-showing `amount_traded`, then `order_created` for the remainder). Only aggressors
-that fully fill on arrival never appear — their existence is known solely from the
-trade print, which is exactly what the trade join provides.
+**Every aggressor is announced, and announced first.** In the recorded
+sessions each match reads in the same order on `live_orders`: `order_created`
+for the incoming order, then that order's own report of the fill
+(`order_changed`, or `order_deleted` once nothing of it is left), then the
+maker's report of the same fill. This held for every joined print in the
+bundled session and in the 120 s fixture, and `test/sources/event-order.test.ts`
+pins it. An aggressor that fills completely on arrival appears too: it is
+created, reports its fills and is deleted inside one venue millisecond. A
+market order follows the same order with a placeholder price on its
+announcement. The trade print travels on another channel and can land before,
+between or after these three, so nothing here depends on where it falls.
 
 **Rates and texture.** Quiet-market observation: ~90–160 messages/s sustained on
 BTC/USD; in 90s: 3,915 creates, 3,920 deletes, 13 trades. 99.7% of deletions were
