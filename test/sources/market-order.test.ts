@@ -117,6 +117,27 @@ describe("a venue market order through the external engine", () => {
     expect(engine.anomalies.size).toBe(0);
   });
 
+  it("a market order announced with its size rests at the placeholder for its step only", () => {
+    // The other recorded form (order 2082605050929152, subtype 2): the
+    // announcement carries the size, and the deletion carries the last fill
+    // at that fill's price. It reads like a limit order whose limit is the
+    // placeholder, and the taker's-report rule already covers it.
+    const id = 2082605050929152;
+    const engine = seededEngine();
+    const all: EngineEvent[] = [];
+    for (const m of [
+      message("order_created", "999999999.00", "0.57560000", "0", id),
+      message("order_changed", "63939.00", "0.43802000", "0.13758000", id),
+      message("order_deleted", "63944.99", "0", "0.43802000", id),
+    ]) {
+      all.push(...engine.apply(normalizeOrderMessage(m, BTCUSD)));
+    }
+    expect(kinds(all)).toEqual(["rested", "taken", "taken"]);
+    expect(engine.anomalies.size).toBe(0);
+    expect(engine.store.slotOf(id)).toBe(NIL);
+    expect(engine.bestBid()).toBe(6393800);
+  });
+
   it("a remainder the venue drops with the deletion is unfilled, not canceled", () => {
     const engine = seededEngine();
     const all: EngineEvent[] = [];
