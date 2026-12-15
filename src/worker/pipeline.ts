@@ -233,13 +233,18 @@ export class Pipeline {
       if (this.mode === "synthetic") this.synthetic?.feedback(events);
       if (event.cmd.kind === "seed") {
         // A fresh book: ages restart from what the venue reported, and the
-        // detectors' baselines restart with it.
+        // detectors' baselines restart with it. A seed order carries the
+        // snapshot's timestamp, which live is this moment. A recording's
+        // snapshot is as old as the recording, and an age counted from it
+        // on the wall clock would be the age of the file, so a replayed
+        // seed starts its orders' waiting at the seed.
         this.detectors.bookReplaced();
         this.restedAtMs.clear();
         const nowMs = Date.now();
         this.seedAtMs = nowMs;
+        const replayed = this.mode === "replay";
         for (const o of event.cmd.orders) {
-          this.restedAtMs.set(o.id, Math.min(o.micro / 1000, nowMs));
+          this.restedAtMs.set(o.id, replayed ? nowMs : Math.min(o.micro / 1000, nowMs));
         }
       }
     }

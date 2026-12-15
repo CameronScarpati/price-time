@@ -39,9 +39,11 @@ describe("unchanged-book frame skip", () => {
     expect(revision).toBeGreaterThan(0); // 0 must always read as stale
 
     // No time advanced, so no market events: the second request must not
-    // rewrite a single byte.
+    // rewrite a single byte. Compared as raw bytes: a deep equality over a
+    // whole frame walks every one of its bytes as a separate element and
+    // takes seconds.
     p.fillFrame(buffer);
-    expect(new Uint8Array(buffer)).toEqual(first);
+    expect(Buffer.compare(new Uint8Array(buffer), first)).toBe(0);
     expect(new Float32Array(buffer)[Header.BookRevision]).toBe(revision);
   });
 

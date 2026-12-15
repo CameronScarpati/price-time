@@ -4,6 +4,8 @@ import type { RawMessage, RawOrderMessage, RawSnapshot } from "./messages";
 import { normalizeOrderMessage, normalizeSnapshot, normalizeTradeMessage } from "./normalize";
 import type { Instrument } from "./normalize";
 import { parseDecimal } from "./decimal";
+import { TopOfBookHistory } from "./asof";
+import { firstOrderMicro, snapshotCoversStream } from "./coverage";
 
 export interface LiveSourceConfig {
   instrument: Instrument;
@@ -19,6 +21,8 @@ export interface LiveSourceConfig {
  * subsumes anything this old, and idempotent apply makes trimming safe. */
 const BUFFER_CAP = 100_000;
 const SNAPSHOT_RETRY_MS = 2_000;
+/** Wait before asking again for a snapshot the buffer does not cover yet. */
+const SNAPSHOT_COVER_RETRY_MS = 300;
 const RECONNECT_BACKOFF_BASE_MS = 1_000;
 const RECONNECT_BACKOFF_MAX_MS = 30_000;
 
@@ -27,12 +31,15 @@ const RECONNECT_BACKOFF_MAX_MS = 30_000;
  *
  *  - Subscribe first, buffer everything, then fetch the group=2 snapshot and
  *    replay the buffer through the engine's idempotent external commands.
+ *    A snapshot older than the first buffered order message is not used: it
+ *    is fetched again until the buffer covers it (see coverage.ts).
  *  - Verify the event_id chain on every order message. Any broken link is a
  *    gap, and a gap means the book is thrown away and re-seeded. There is no
  *    code path that patches across a gap — that absence is deliberate.
- *  - Every 30s, compare local top-of-book against the venue's aggregated REST
- *    book; two consecutive misses beyond tolerance count as divergence and
- *    force a re-seed. This is insurance against wrongness the chain can't see.
+ *  - Every 30s, compare the venue's aggregated REST book with the local top
+ *    of book as it stood at that book's own timestamp (see asof.ts); two
+ *    consecutive misses beyond tolerance count as divergence and force a
+ *    re-seed. This is insurance against wrongness the chain can't see.
  */
 export class BitstampLiveSource implements FlowSource {
   readonly kind = "live" as const;
@@ -56,12 +63,16 @@ export class BitstampLiveSource implements FlowSource {
   private snapshotTimer: ReturnType<typeof setTimeout> | null = null;
   private divergenceTimer: ReturnType<typeof setInterval> | null = null;
   private divergenceStrikes = 0;
+  /** The local top of book after each recent message, for the guard. */
+  private readonly topHistory = new TopOfBookHistory();
 
   readonly stats = {
     messages: 0,
     trades: 0,
     gaps: 0,
     reseeds: 0,
+    /** Snapshots fetched again because the buffer did not reach back to them. */
+    staleSnapshots: 0,
     reconnects: 0,
     divergenceReseeds: 0,
     subtypes: new Map<number, number>(),
@@ -104,6 +115,11 @@ export class BitstampLiveSource implements FlowSource {
 
   private emit(event: SourceEvent): void {
     this.sink?.(event);
+    // The sink applies a command before it returns, so the local top of
+    // book read here is the book after this message.
+    if (event.type === "command" && this.localTopOfBook && "micro" in event.cmd) {
+      this.topHistory.record(event.cmd.micro, this.localTopOfBook());
+    }
   }
 
   private clearTimers(): void {
@@ -174,6 +190,7 @@ export class BitstampLiveSource implements FlowSource {
     this.phase = "seeding";
     this.buffer = [];
     this.divergenceStrikes = 0;
+    this.topHistory.clear();
     this.emit({ type: "status", status: { phase: "seeding" } });
     void this.fetchSnapshotAndDrain(generation);
   }
@@ -194,10 +211,25 @@ export class BitstampLiveSource implements FlowSource {
     }
     if (generation !== this.generation) return;
 
+    // The venue can serve a book older than the first message buffered here.
+    // Whatever was cancelled in between is in that snapshot and in no message
+    // we hold, so seeding from it would plant orders nothing can remove. The
+    // buffer keeps filling while a fresher snapshot is fetched.
+    const snapMicro = Number(snapshot.microtimestamp);
+    if (!snapshotCoversStream(snapMicro, firstOrderMicro(this.buffer))) {
+      this.stats.staleSnapshots++;
+      this.snapshotTimer = setTimeout(
+        () => void this.fetchSnapshotAndDrain(generation),
+        SNAPSHOT_COVER_RETRY_MS,
+      );
+      return;
+    }
+
     this.emit({
       type: "command",
       cmd: { kind: "seed", orders: normalizeSnapshot(snapshot, this.instrument) },
     });
+    if (this.localTopOfBook) this.topHistory.record(snapMicro, this.localTopOfBook());
     // Drain the buffer on top of the seed. Idempotent apply makes overlap
     // harmless in one direction only — the other direction is a trap: if the
     // socket lags the snapshot (slow tab, congested path), the buffer holds
@@ -205,7 +237,6 @@ export class BitstampLiveSource implements FlowSource {
     // already saw die. Applying those resurrects dead orders as phantoms that
     // cross the book. Deletions are always safe (unknown ids are ignored);
     // state-bearing events strictly older than the snapshot are dropped.
-    const snapMicro = Number(snapshot.microtimestamp);
     const buffered = this.buffer;
     this.buffer = [];
     for (const event of buffered) {
@@ -293,14 +324,20 @@ export class BitstampLiveSource implements FlowSource {
     if (this.phase !== "flowing" || !this.localTopOfBook) return;
     const generation = this.generation;
     let reference: { bidTick: number; askTick: number };
+    let referenceMicro: number;
     try {
       const res = await fetch(
         `${this.restBase}/order_book/${this.instrument.pair}/?group=1`,
         { cache: "no-store" },
       );
       if (!res.ok) throw new Error(`reference HTTP ${res.status}`);
-      const book = (await res.json()) as { bids: [string, string][]; asks: [string, string][] };
+      const book = (await res.json()) as {
+        microtimestamp?: string;
+        bids: [string, string][];
+        asks: [string, string][];
+      };
       if (book.bids.length === 0 || book.asks.length === 0) return;
+      referenceMicro = Number(book.microtimestamp);
       reference = {
         bidTick: parseDecimal(book.bids[0][0], this.instrument.priceDecimals),
         askTick: parseDecimal(book.asks[0][0], this.instrument.priceDecimals),
@@ -310,8 +347,14 @@ export class BitstampLiveSource implements FlowSource {
     }
     if (generation !== this.generation || this.phase !== "flowing") return;
 
-    const local = this.localTopOfBook();
-    if (local === null) return;
+    // The reference is the venue's book at its own timestamp, which trails
+    // the stream. Compare it with the local book of that moment. A reference
+    // older than anything held says nothing about this book. One that
+    // carries no timestamp can only be compared with the book as it is.
+    const local = Number.isFinite(referenceMicro)
+      ? this.topHistory.asOf(referenceMicro)
+      : this.localTopOfBook();
+    if (local === null || local === undefined) return;
     const diverged =
       Math.abs(local.bidTick - reference.bidTick) > this.divergenceToleranceTicks ||
       Math.abs(local.askTick - reference.askTick) > this.divergenceToleranceTicks;
@@ -320,9 +363,10 @@ export class BitstampLiveSource implements FlowSource {
       this.divergenceStrikes = 0;
       return;
     }
-    // The comparison races the live stream (the book can legitimately move
-    // between our state and the venue's snapshot), so a single miss is only
-    // a strike; two consecutive misses 30s apart is a wrong book.
+    // Stream stamps are whole milliseconds and the reference's is finer, so
+    // a move inside the reference's own millisecond can still fall on the
+    // wrong side of it. A single miss is only a strike; two consecutive
+    // misses 30s apart is a wrong book.
     if (++this.divergenceStrikes >= 2) {
       this.divergenceStrikes = 0;
       this.stats.divergenceReseeds++;

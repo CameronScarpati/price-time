@@ -16,7 +16,12 @@ either hit during the build or the brief documents from real systems.
    every normalized event from that moment.
 2. Fetch `order_book/<pair>/?group=2`. Entries are `[price, amount, order_id]`;
    listing order within a price IS queue order (verified: ascending ids).
-3. Apply the snapshot as one `seed` command.
+3. Check that the buffer covers the snapshot: its `microtimestamp` must fall in
+   a later millisecond than the first buffered order message
+   (`snapshotCoversStream`). The REST book can be served hundreds of
+   milliseconds stale, and an order cancelled in that window would be seeded
+   with no message left to remove it. If it is not covered, fetch again.
+   Then apply the snapshot as one `seed` command.
 4. Drain the buffer through the engine's idempotent external commands, with the
    timestamp rule below.
 5. Only then report `flowing`.
@@ -55,9 +60,13 @@ fast matters visually as well as truthfully.
 
 ## Defense in depth: the divergence guard
 
-Every 30s in `flowing`, fetch the aggregated book (`group=1`) and compare local
-BBO within one tick. One miss is a strike (the comparison races a moving
-market); two consecutive strikes force `reseed("divergence")`. Do not tighten
+Every 30s in `flowing`, fetch the aggregated book (`group=1`) and compare it,
+within one tick, with the local BBO as it stood at that book's own timestamp
+(`asof.ts`). The REST book trails the stream by up to a couple of seconds, so
+comparing it with the book as it is now strikes a correct book in a moving
+market. One miss is a strike (a move inside the reference's own millisecond
+can fall on the wrong side of it); two consecutive strikes force
+`reseed("divergence")`. Do not tighten
 to one strike (false positives on every burst) or drop the guard (it is the
 only detector for wrongness the chain cannot see).
 
@@ -89,3 +98,10 @@ snapshot with >90% per-order queue identity.
 arrival order, and pre-snapshot messages appear before the snapshot line) and
 the same timestamp rule. If you change the seeding procedure, change both, or
 the golden test will catch you.
+
+One difference is deliberate. A live source refetches a snapshot its buffer
+does not cover; a recording cannot. So for a capture whose snapshot predates
+its first order message, the replay seed leaves out the snapshot orders that
+no message names and the closing snapshot no longer holds
+(`ordersLostBeforeStream`). That is a choice about what to seed, made before
+any book exists. It is not a patch to a running book.

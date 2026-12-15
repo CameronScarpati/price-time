@@ -1,0 +1,635 @@
+{
+  "ranAt": "2026-12-14T16:50:55.952Z",
+  "minutes": 10,
+  "commandsApplied": 330605,
+  "samples": 60,
+  "samplesWithinOneTick": 29,
+  "matchRatio": 0.48333333333333334,
+  "maxBidDiffTicks": 2441,
+  "maxAskDiffTicks": 2458,
+  "stats": {
+    "messages": 333259,
+    "trades": 488,
+    "gaps": 0,
+    "reseeds": 4,
+    "staleSnapshots": 16,
+    "reconnects": 0,
+    "divergenceReseeds": 4,
+    "subtypes": {
+      "0": 5838,
+      "1": 2,
+      "2": 26,
+      "4": 9771,
+      "5": 317029,
+      "6": 105
+    }
+  },
+  "anomalies": {
+    "remove-unknown-order": 1693,
+    "invalid-external-value": 4,
+    "reduce-unknown-order": 3
+  },
+  "invariantViolations": [],
+  "detail": [
+    {
+      "atSec": 10,
+      "localBid": 4651969,
+      "localAsk": 4652148,
+      "refBid": 4651169,
+      "refAsk": 4651170,
+      "bidDiff": 800,
+      "askDiff": 978,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 20,
+      "localBid": 4649419,
+      "localAsk": 4649420,
+      "refBid": 4649242,
+      "refAsk": 4649243,
+      "bidDiff": 177,
+      "askDiff": 177,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 30,
+      "localBid": 4652598,
+      "localAsk": 4653123,
+      "refBid": 4650757,
+      "refAsk": 4650758,
+      "bidDiff": 1841,
+      "askDiff": 2365,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 40,
+      "localBid": 4649298,
+      "localAsk": 4650010,
+      "refBid": 4651246,
+      "refAsk": 4651247,
+      "bidDiff": 1948,
+      "askDiff": 1237,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 50,
+      "localBid": 4651761,
+      "localAsk": 4651762,
+      "refBid": 4651741,
+      "refAsk": 4651761,
+      "bidDiff": 20,
+      "askDiff": 1,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 61,
+      "localBid": 4651924,
+      "localAsk": 4652198,
+      "refBid": 4650825,
+      "refAsk": 4650826,
+      "bidDiff": 1099,
+      "askDiff": 1372,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 71,
+      "localBid": 4654488,
+      "localAsk": 4655246,
+      "refBid": 4654488,
+      "refAsk": 4654489,
+      "bidDiff": 0,
+      "askDiff": 757,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 81,
+      "localBid": 4661827,
+      "localAsk": 4661873,
+      "refBid": 4661299,
+      "refAsk": 4661300,
+      "bidDiff": 528,
+      "askDiff": 573,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 91,
+      "localBid": 4661611,
+      "localAsk": 4661709,
+      "refBid": 4661125,
+      "refAsk": 4661126,
+      "bidDiff": 486,
+      "askDiff": 583,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 101,
+      "localBid": 4659421,
+      "localAsk": 4659727,
+      "refBid": 4661688,
+      "refAsk": 4661689,
+      "bidDiff": 2267,
+      "askDiff": 1962,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 111,
+      "localBid": 4655949,
+      "localAsk": 4655950,
+      "refBid": 4656246,
+      "refAsk": 4656247,
+      "bidDiff": 297,
+      "askDiff": 297,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 121,
+      "localBid": 4656787,
+      "localAsk": 4656788,
+      "refBid": 4656787,
+      "refAsk": 4656788,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 132,
+      "localBid": 4656787,
+      "localAsk": 4656788,
+      "refBid": 4656787,
+      "refAsk": 4656788,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 142,
+      "localBid": 4661838,
+      "localAsk": 4661993,
+      "refBid": 4661308,
+      "refAsk": 4661309,
+      "bidDiff": 530,
+      "askDiff": 684,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 152,
+      "localBid": 4660419,
+      "localAsk": 4660420,
+      "refBid": 4660419,
+      "refAsk": 4660420,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 162,
+      "localBid": 4661703,
+      "localAsk": 4661704,
+      "refBid": 4661703,
+      "refAsk": 4661704,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 172,
+      "localBid": 4664461,
+      "localAsk": 4664479,
+      "refBid": 4662020,
+      "refAsk": 4662021,
+      "bidDiff": 2441,
+      "askDiff": 2458,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 182,
+      "localBid": 4664844,
+      "localAsk": 4664845,
+      "refBid": 4664769,
+      "refAsk": 4664844,
+      "bidDiff": 75,
+      "askDiff": 1,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 192,
+      "localBid": 4666294,
+      "localAsk": 4666295,
+      "refBid": 4666294,
+      "refAsk": 4666295,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 203,
+      "localBid": 4669075,
+      "localAsk": 4669076,
+      "refBid": 4669134,
+      "refAsk": 4669135,
+      "bidDiff": 59,
+      "askDiff": 59,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 213,
+      "localBid": 4669814,
+      "localAsk": 4669815,
+      "refBid": 4669022,
+      "refAsk": 4669023,
+      "bidDiff": 792,
+      "askDiff": 792,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 223,
+      "localBid": 4668712,
+      "localAsk": 4668713,
+      "refBid": 4668712,
+      "refAsk": 4668713,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 233,
+      "localBid": 4670536,
+      "localAsk": 4670537,
+      "refBid": 4670536,
+      "refAsk": 4670537,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 243,
+      "localBid": 4670308,
+      "localAsk": 4670309,
+      "refBid": 4670422,
+      "refAsk": 4670605,
+      "bidDiff": 114,
+      "askDiff": 296,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 253,
+      "localBid": 4665966,
+      "localAsk": 4666214,
+      "refBid": 4666213,
+      "refAsk": 4666214,
+      "bidDiff": 247,
+      "askDiff": 0,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 263,
+      "localBid": 4665935,
+      "localAsk": 4665936,
+      "refBid": 4665935,
+      "refAsk": 4665936,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 273,
+      "localBid": 4668399,
+      "localAsk": 4668400,
+      "refBid": 4668399,
+      "refAsk": 4668400,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 284,
+      "localBid": 4670785,
+      "localAsk": 4670786,
+      "refBid": 4670785,
+      "refAsk": 4670786,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 294,
+      "localBid": 4673951,
+      "localAsk": 4673952,
+      "refBid": 4673951,
+      "refAsk": 4673952,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 304,
+      "localBid": 4675197,
+      "localAsk": 4675423,
+      "refBid": 4674308,
+      "refAsk": 4674503,
+      "bidDiff": 889,
+      "askDiff": 920,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 314,
+      "localBid": 4673205,
+      "localAsk": 4673206,
+      "refBid": 4673205,
+      "refAsk": 4673206,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 324,
+      "localBid": 4672308,
+      "localAsk": 4672309,
+      "refBid": 4672307,
+      "refAsk": 4672308,
+      "bidDiff": 1,
+      "askDiff": 1,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 335,
+      "localBid": 4671963,
+      "localAsk": 4671964,
+      "refBid": 4671828,
+      "refAsk": 4671966,
+      "bidDiff": 135,
+      "askDiff": 2,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 345,
+      "localBid": 4673807,
+      "localAsk": 4673833,
+      "refBid": 4673668,
+      "refAsk": 4673836,
+      "bidDiff": 139,
+      "askDiff": 3,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 355,
+      "localBid": 4675495,
+      "localAsk": 4675496,
+      "refBid": 4675495,
+      "refAsk": 4675496,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 365,
+      "localBid": 4676008,
+      "localAsk": 4676009,
+      "refBid": 4676007,
+      "refAsk": 4676008,
+      "bidDiff": 1,
+      "askDiff": 1,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 375,
+      "localBid": 4675770,
+      "localAsk": 4675771,
+      "refBid": 4675122,
+      "refAsk": 4675184,
+      "bidDiff": 648,
+      "askDiff": 587,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 385,
+      "localBid": 4677124,
+      "localAsk": 4677700,
+      "refBid": 4677699,
+      "refAsk": 4677700,
+      "bidDiff": 575,
+      "askDiff": 0,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 396,
+      "localBid": 4679128,
+      "localAsk": 4679129,
+      "refBid": 4679128,
+      "refAsk": 4679129,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 406,
+      "localBid": 4677969,
+      "localAsk": 4677970,
+      "refBid": 4677968,
+      "refAsk": 4678605,
+      "bidDiff": 1,
+      "askDiff": 635,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 416,
+      "localBid": 4677913,
+      "localAsk": 4677914,
+      "refBid": 4677913,
+      "refAsk": 4677914,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 426,
+      "localBid": 4677805,
+      "localAsk": 4677806,
+      "refBid": 4677805,
+      "refAsk": 4677806,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 436,
+      "localBid": 4679098,
+      "localAsk": 4679099,
+      "refBid": 4679098,
+      "refAsk": 4679099,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 446,
+      "localBid": 4681798,
+      "localAsk": 4681799,
+      "refBid": 4682513,
+      "refAsk": 4682514,
+      "bidDiff": 715,
+      "askDiff": 715,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 457,
+      "localBid": 4681498,
+      "localAsk": 4681499,
+      "refBid": 4681498,
+      "refAsk": 4681499,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 467,
+      "localBid": 4682585,
+      "localAsk": 4682586,
+      "refBid": 4682752,
+      "refAsk": 4682753,
+      "bidDiff": 167,
+      "askDiff": 167,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 477,
+      "localBid": 4685937,
+      "localAsk": 4685938,
+      "refBid": 4685937,
+      "refAsk": 4685938,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 487,
+      "localBid": 4683277,
+      "localAsk": 4683517,
+      "refBid": 4684502,
+      "refAsk": 4685247,
+      "bidDiff": 1225,
+      "askDiff": 1730,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 497,
+      "localBid": 4682966,
+      "localAsk": 4682967,
+      "refBid": 4682966,
+      "refAsk": 4682967,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 507,
+      "localBid": 4683739,
+      "localAsk": 4683740,
+      "refBid": 4683934,
+      "refAsk": 4683935,
+      "bidDiff": 195,
+      "askDiff": 195,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 518,
+      "localBid": 4682072,
+      "localAsk": 4682074,
+      "refBid": 4683069,
+      "refAsk": 4683070,
+      "bidDiff": 997,
+      "askDiff": 996,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 528,
+      "localBid": 4682883,
+      "localAsk": 4682884,
+      "refBid": 4682883,
+      "refAsk": 4682884,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 538,
+      "localBid": 4682839,
+      "localAsk": 4682840,
+      "refBid": 4682839,
+      "refAsk": 4682840,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 548,
+      "localBid": 4680553,
+      "localAsk": 4680554,
+      "refBid": 4680553,
+      "refAsk": 4680554,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 558,
+      "localBid": 4680662,
+      "localAsk": 4680663,
+      "refBid": 4680662,
+      "refAsk": 4680663,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 569,
+      "localBid": 4682872,
+      "localAsk": 4682873,
+      "refBid": 4682872,
+      "refAsk": 4682873,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 579,
+      "localBid": 4681977,
+      "localAsk": 4681978,
+      "refBid": 4682647,
+      "refAsk": 4682976,
+      "bidDiff": 670,
+      "askDiff": 998,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 589,
+      "localBid": 4680851,
+      "localAsk": 4680852,
+      "refBid": 4680851,
+      "refAsk": 4680852,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    },
+    {
+      "atSec": 599,
+      "localBid": 4679195,
+      "localAsk": 4679196,
+      "refBid": 4679576,
+      "refAsk": 4679577,
+      "bidDiff": 381,
+      "askDiff": 381,
+      "withinOneTick": false
+    },
+    {
+      "atSec": 610,
+      "localBid": 4678508,
+      "localAsk": 4678509,
+      "refBid": 4678508,
+      "refAsk": 4678509,
+      "bidDiff": 0,
+      "askDiff": 0,
+      "withinOneTick": true
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+import type { SourceEvent } from "../source";
+
+/**
+ * Seeding applies a REST snapshot and then the stream on top of it, which is
+ * only sound when the stream held in hand reaches back to the snapshot's
+ * moment. The venue can serve a book hundreds of milliseconds old (the
+ * bundled replay session's snapshot is 701 ms older than the first message
+ * its socket delivered). An order cancelled inside that window is in the
+ * snapshot, and the message that removed it was never received, so it would
+ * stand in the local book as a phantom until the next reseed.
+ *
+ * Stream stamps are whole milliseconds while the snapshot's is finer, and
+ * messages sharing the first buffered message's millisecond may have gone by
+ * before buffering began. So the snapshot is covered only when it falls in a
+ * later millisecond than the first buffered order message. With nothing
+ * buffered there is no evidence either way, and that is not coverage.
+ */
+export function snapshotCoversStream(snapMicro: number, firstStreamMicro: number | null): boolean {
+  if (firstStreamMicro === null) return false;
+  return snapMicro >= (Math.floor(firstStreamMicro / 1000) + 1) * 1000;
+}
+
+/** Venue time of the first order message in a buffered run, or null when it
+ * holds none. Trade prints carry no state and prove nothing about coverage. */
+export function firstOrderMicro(buffered: readonly SourceEvent[]): number | null {
+  for (const event of buffered) {
+    if (event.type === "command" && event.cmd.kind !== "seed" && "micro" in event.cmd) {
+      return event.cmd.micro;
+    }
+  }
+  return null;
+}

@@ -28,8 +28,9 @@ export function normalizeOrderMessage(msg: RawOrderMessage, instrument: Instrume
   const micro = Number(d.microtimestamp);
 
   // A deletion names the order by id alone, so its price is never parsed:
-  // the venue deletes orders that never rested, at prices off the cent grid
-  // (a recorded "63941.91523761"), and the strict parse would throw on them.
+  // a market order's deletion carries its volume-weighted average fill
+  // price, which is off the cent grid (a recorded "63941.91523761"), and
+  // the strict parse would throw on it.
   switch (msg.event) {
     case "order_created":
       return {

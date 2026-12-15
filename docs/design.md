@@ -55,11 +55,17 @@ soak test; the divergence guard remains as defense in depth.)
 ids (verified live: a trade's maker id matched an `order_changed` with the same
 `amount_traded` at the same microtimestamp).
 
-**Aggressors that rest are visible.** An arriving order that partially fills and
-rests appears in `live_orders` with its fill history (`order_changed` on arrival
-showing `amount_traded`, then `order_created` for the remainder). Only aggressors
-that fully fill on arrival never appear — their existence is known solely from the
-trade print, which is exactly what the trade join provides.
+**Every aggressor is announced, and announced first.** In the recorded
+sessions each match reads in the same order on `live_orders`: `order_created`
+for the incoming order, then that order's own report of the fill
+(`order_changed`, or `order_deleted` once nothing of it is left), then the
+maker's report of the same fill. This held for every joined print in the
+bundled session and in the 120 s fixture, and `test/sources/event-order.test.ts`
+pins it. An aggressor that fills completely on arrival appears too: it is
+created, reports its fills and is deleted inside one venue millisecond. A
+market order follows the same order with a placeholder price on its
+announcement. The trade print travels on another channel and can land before,
+between or after these three, so nothing here depends on where it falls.
 
 **Rates and texture.** Quiet-market observation: ~90–160 messages/s sustained on
 BTC/USD; in 90s: 3,915 creates, 3,920 deletes, 13 trades. 99.7% of deletions were
@@ -220,6 +226,17 @@ deletions always apply (unknown ids are ignored), but rests and reduces strictly
 older than the snapshot's `microtimestamp` are dropped. Venue event stamps and the
 snapshot stamp share the venue's clock, which is what makes the comparison sound.
 
+The same clock exposes a second trap, found when a soak that had read well began
+to fail. The REST book can be served stale: the bundled replay session's
+snapshot is 701 ms older than the first message its socket delivered. An
+order cancelled inside that window is in the snapshot, the message that removed
+it went by before the buffer began, and the chain is unbroken, so nothing ever
+takes it out. So a snapshot is used only when the buffer covers it, which
+means it falls in a later millisecond than the first buffered order message
+(stream stamps are whole milliseconds). Otherwise it is fetched again while
+the buffer keeps filling. This is still seeding and not a patch: no book
+exists until a covered snapshot arrives.
+
 **Gap detection.** Maintain the `event_id` chain. Any message whose `pre_event_id`
 does not equal the last seen `event_id` is a gap. On gap: discard the book,
 re-seed from REST. Never patch across a gap — every patched book is a book that
@@ -242,6 +259,16 @@ within tolerance. Sustained divergence → treat as a gap: discard, re-seed, log
 The brief's acceptance benchmark stands: **reconstructed BBO matches the venue
 within one tick continuously for an hour** (soak harness, §12), and chain
 continuity plus divergence stats are recorded in the same run.
+
+The comparison is made at the reference's own moment. The REST book carries a
+timestamp, and when measured against a busy market it trailed the stream by
+between 0.2 and 1.8 seconds. Held against the local book as it stood when the
+response arrived, a correct book agreed with it in fewer than half the samples;
+held against the local book of the reference's timestamp, the same book agreed
+in 42 of 43. So the source keeps the local top of book after each recent
+message (`asof.ts`), and both the guard and the soak compare the reference with
+the entry for its timestamp. A reference older than the current seed is not
+evidence about this book and is not counted either way.
 
 ---
 
