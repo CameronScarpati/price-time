@@ -162,6 +162,14 @@ export class Ui {
 
   // ---------------------------------------------------------------- delegate
 
+  /** Measured when the tape is rebuilt (a new print or a resize) and held
+   * between: reading layout every frame would force it every frame. */
+  private tapeRect: { left: number; top: number; bottom: number } | null = null;
+
+  tapeBox(): { left: number; top: number; bottom: number } | null {
+    return this.tapeRect;
+  }
+
   chromeAlpha(): number {
     // The follow chip rides its own logic: visible whenever the viewer has
     // panned away, regardless of chrome idle state — it IS the way back.
@@ -395,6 +403,10 @@ export class Ui {
         last = this.tapeList.lastElementChild;
       }
     }
+    // Hidden on a narrow screen (display: none) the box is empty: no tape,
+    // nothing to keep clear of.
+    const r = this.tapePanel.getBoundingClientRect();
+    this.tapeRect = r.width > 0 ? { left: r.left, top: r.top, bottom: r.bottom } : null;
   }
 
   private renderHud(meta: FrameMeta): void {

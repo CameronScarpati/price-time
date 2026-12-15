@@ -563,7 +563,8 @@ Nothing at rest; everything within one gesture:
    trade, or cancel like 99.7% of its peers). Desktop: thin callout; phone: bottom
    sheet.
 2. **First tap/click anywhere** → quiet chrome fades in: mid/spread readout in the
-   gap, price ticks along the seam, the control strip (pause, speed, mode), the
+   gap (at the right edge when the gap is tighter than the text, ending short of
+   the tape when the mid runs behind it), price ticks along the seam, the control strip (pause, speed, mode), the
    tape (recent prints with aggressor side) in the bottom-right dead quadrant on
    desktop, a pull-up sheet on phone. Fades away after idle. The tape holds
    only the rows that fit whole inside 40% of the viewport and ends on a whole

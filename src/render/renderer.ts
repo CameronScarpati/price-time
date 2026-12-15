@@ -6,7 +6,7 @@ import { Camera } from "./camera";
 import { CellPipeline } from "./gl/cells";
 import { PostPipeline } from "./gl/post";
 import { BAND_PX, snapCenterToDeviceGrid, type LayoutParams } from "./layout";
-import { Overlay } from "./overlay";
+import { Overlay, type KeepOut } from "./overlay";
 
 /**
  * The main-thread renderer: draws the worker's latest frame, owns the two
@@ -95,6 +95,9 @@ export interface RendererDelegate {
   onMeta(meta: FrameMeta): void;
   /** Current chrome opacity, 0 at rest → 1 engaged. */
   chromeAlpha(): number;
+  /** The tape panel's box in CSS px, or null while it is not laid out: the
+   * overlay keeps its right-edge words clear of it. */
+  tapeBox(): KeepOut | null;
   reducedMotion(): boolean;
 }
 
@@ -312,7 +315,7 @@ export class Renderer {
       bandBottomPx: BAND_PX[p.layout].bottom,
     }, fresh);
 
-    this.overlay.draw(p, this.bestBid, this.bestAsk, 2, this.delegate.chromeAlpha());
+    this.overlay.draw(p, this.bestBid, this.bestAsk, 2, this.delegate.chromeAlpha(), this.delegate.tapeBox());
   }
 
   /** One opaque backdrop draw replaces clear + room + vignette: room gradient

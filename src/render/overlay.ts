@@ -14,6 +14,26 @@ const HALO = "rgba(10, 14, 18, 0.92)";
 const TOP_BAND = 48;
 const BOTTOM_BAND = 26;
 
+/** A box of DOM chrome over the canvas (CSS px) that words must not cross. */
+export interface KeepOut {
+  left: number;
+  top: number;
+  bottom: number;
+}
+
+/** The right edge a right-aligned word at `y` may end on: the frame's edge
+ * less `margin`, or short of the box when the word's line runs through it.
+ * `halfH` is half the text's height, so a word grazing the box's top or
+ * bottom edge moves too. */
+export function rightEdgeClear(
+  viewW: number, y: number, halfH: number, margin: number, box: KeepOut | null,
+): number {
+  if (box !== null && y + halfH >= box.top && y - halfH <= box.bottom) {
+    return Math.min(viewW, box.left) - margin;
+  }
+  return viewW - margin;
+}
+
 export class Overlay {
   private readonly ctx: CanvasRenderingContext2D;
   private dpr = 1;
@@ -41,6 +61,7 @@ export class Overlay {
     bestAsk: number,
     priceDecimals: number,
     alpha: number,
+    keepOut: KeepOut | null = null,
   ): void {
     const ctx = this.ctx;
     const nothingToDraw = alpha <= 0.01 || bestBid === 0 || bestAsk === 0;
@@ -99,7 +120,7 @@ export class Overlay {
         // Spine rows grow from the left, so words live on the right edge —
         // labels over the cells read as strikethroughs.
         ctx.textAlign = "right";
-        lx = p.viewW - 6;
+        lx = rightEdgeClear(p.viewW, y - 8, 8, 6, keepOut);
       }
       ctx.lineWidth = 3;
       ctx.strokeStyle = HALO;
@@ -109,7 +130,9 @@ export class Overlay {
 
     // The gap readout: the mid and the living spread. When the gap is
     // tighter than the text (live BTC/USD, most of the time) it moves to the
-    // right edge instead of stamping across the best-ask cells.
+    // right edge instead of stamping across the best-ask cells, and ends
+    // short of the tape when the mid's line runs behind it: drawn through
+    // the panel's translucent background, the two texts read as one.
     const midY = tickToY((bestBid + bestAsk) / 2, p);
     const spread = bestAsk - bestBid;
     // Visible gap = spread minus the touch rows' own height (cells.ts rowH):
@@ -126,7 +149,7 @@ export class Overlay {
       rx = p.seamX;
     } else {
       ctx.textAlign = "right";
-      rx = p.viewW - 8;
+      rx = rightEdgeClear(p.viewW, midY, 8, 8, keepOut);
     }
     const readout =
       `${formatDecimal(Math.round((bestBid + bestAsk) / 2), priceDecimals)}  ·  spread ${formatDecimal(spread, priceDecimals)}`;
