@@ -66,11 +66,20 @@ void main() {
   // is exact only below 2^24, and float math on the two halves is exact only
   // in the order written, which a compiler is free to change. Integer
   // subtraction is exact in any order. Every half is a whole number float32
-  // holds exactly, so int() is exact. The high difference is clamped so the
-  // product cannot overflow; 63 * 2^24 ticks is past the viewport at any zoom.
-  int dHi = clamp(int(uCenterTickHi) - int(aTickHi), -64, 64);
-  int dTick = dHi * 16777216 + (int(uCenterTick) - int(aTick));
-  float y = float(dTick) * uPxPerTick + uCenterYPx;
+  // holds exactly, so int() is exact. Within 64 blocks of 2^24 the whole
+  // offset is formed as an int, which cannot overflow there. Farther out it
+  // is formed in float: zoomed out to the whole book (a cent to past $21M,
+  // and the view centred between) an order can sit hundreds of blocks from
+  // the centre, and a clamp at 64 drew the entire market at the clamp, tens
+  // of millions of dollars from its price. At that distance float rounding
+  // is under a tick, and a tick is a tiny fraction of a pixel at any zoom
+  // that puts both on screen.
+  int dHi = int(uCenterTickHi) - int(aTickHi);
+  int dLo = int(uCenterTick) - int(aTick);
+  float dTick = abs(dHi) <= 64
+    ? float(dHi * 16777216 + dLo)
+    : float(dHi) * 16777216.0 + float(dLo);
+  float y = dTick * uPxPerTick + uCenterYPx;
   // Row height: a 1px breathing gap between adjacent ticks while zoomed in.
   // Zoomed out, a row keeps a floor of MIN_ROW_PX: on the live frame a tick
   // is about 1.1px, and rows drawn to that pitch were hairlines too faint to

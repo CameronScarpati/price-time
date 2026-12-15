@@ -409,6 +409,20 @@ levels and only 6 to 126 of them sit within 5e-5 of mid, so the 75% walk in
 phone whose view is 750px tall), and a median of 12 to 16 occupied levels on
 screen (measured 2026-09-23 by packing the 120s test fixture and the bundled
 replay session).
+
+On the live feed the frame also holds where the mid has been lately. A live
+market can walk tens of dollars in a few seconds while the body spans a few
+dollars either side of the mid, and a frame sized to the body alone lost the
+market and moved to find it again many times a minute (on 2026-12-15, 18
+designed moves in 30s, with the mid off screen for much of that stretch). So
+the camera remembers the mid over the last 30s, sampled every 250ms
+(`TRAVEL_WINDOW_MS` in `camera.ts`): the centre is the middle of that range,
+and the span is the body plus the range. While the market wanders over ground
+it has recently covered, the frame holds; once it settles, the remembered
+range ages out and the frame closes back in on the body through the same
+single designed move. A new book (a mode switch, a reseed) forgets the range,
+since the old book's travel says nothing about the new one. The range moves
+where the camera stands and nothing else.
 Rows drawn to that pitch were hairlines: too faint to read, and a one-pixel
 target the inspector almost never found under the pointer. Since 2026-09-24 a
 zoomed-out row keeps a 2 CSS px floor (`MIN_ROW_PX` in `cells.ts`), so live
@@ -458,13 +472,18 @@ price and hover could not find it (0% of far rows answered at $21M, 25% at
 $5M). So every tick crosses to the GPU as two whole numbers float32 holds
 exactly, `tick mod 2^24` and `floor(tick / 2^24)`, for each order (frame
 fields 0 and 6) and for the centre, and the shader subtracts them as integers.
+Within 64 blocks of 2^24 the whole offset is formed as an integer; farther
+out, which happens only zoomed out to the whole book, it is formed in float,
+whose rounding at that distance is under a tick and far under a pixel. (A
+clamp at 64 blocks had drawn the entire market tens of millions of dollars
+from its price at that zoom.)
 A float hi/lo pair would be exact only in the order written, and GLSL ES 3.00
 lets a compiler reorder float math; integer subtraction is exact in any
 order. Every row lands on its price at any altitude (100% answered at every
 price tested, 2026-09-25, headless). There is now
 exactly one automatic move: a 650ms smootherstep to an endpoint fixed when it
-starts, fired when the mid has stayed more than a tenth of the viewport off
-centre for half a second, or when the committed zoom changes. The half second
+starts, fired when the framing target (the middle of the mid's recent range)
+has stayed more than a tenth of the viewport off centre for half a second, or when the committed zoom changes. The half second
 keeps a sweep that empties the touch and refills a few packs later from being
 framed at all; the fixed endpoint keeps a move from chasing a target that
 jumps under it. On a phone, a move started on such a blip reversed and then
@@ -506,6 +525,15 @@ after one sweep on the recorded fixture). Travel is bounded by the book itself:
 15% of a screen of slack past the last resting order, then a firm edge —
 infinite empty scroll reads as being lost, and price space below the deepest bid
 is soon negative.
+The slack shrinks to nothing as the book shrinks to the frame, so a book that
+fits is shown whole, and the edge holds a followed view as well as a panned
+one: zoomed out to the whole book, a view centred on the mid had spent half the
+screen on negative prices and cut off the far asks. Zoom-out reaches the whole
+book, a cent to past $21M, with a tenth of the height spare at each end (a
+fixed floor of 0.0008 px/tick had stopped at about $10,000 of BTC/USD). With a
+mouse, the wheel travels the price axis; Ctrl+wheel, a pinch, or the + and -
+keys zoom. The wheel used to zoom only, which left a mouse no way to travel
+without dragging.
 Zooming out reveals the whole ~9,000-order field, the long sparse tail of distant
 stale orders glowing dim — and as cell separators drop below a pixel, individual
 orders optically merge into solid depth bars: the L3→L2 aggregation happens in the

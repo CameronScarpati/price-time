@@ -272,7 +272,7 @@ export class Ui {
   }
 
   private wireEngagement(): void {
-    for (const type of ["pointermove", "pointerdown", "touchstart"] as const) {
+    for (const type of ["pointermove", "pointerdown", "touchstart", "wheel"] as const) {
       window.addEventListener(type, () => this.engage(), { passive: true });
     }
     window.addEventListener("focusin", () => this.engage());
@@ -449,8 +449,8 @@ export class Ui {
       "one cell per order; zoom out and the far dim ones are wishes parked miles from the " +
       "price, some resting for days.");
     section("Finding your way",
-      "Drag up or down to wander the price axis; scroll or pinch to zoom all " +
-      "the way from single orders out to the market's whole shape. Once you " +
+      "Drag or scroll to wander the price axis. Ctrl+scroll, a pinch, or the " +
+      "+ and - keys zoom all the way from single orders out to the whole book. Once you " +
       "set a zoom, it holds until you return. Arrow keys travel too: tap to " +
       "step a few rows, hold to accelerate through the book; PageUp and " +
       "PageDown leap a screen at a time. Double-tap, double-click, or Home " +

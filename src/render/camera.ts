@@ -49,6 +49,19 @@ const TRANSITION_MS = 650;
  * (measured on a phone: reversals and one-frame jumps of 40 and 181 device
  * px), and a hand-set zoom tightened for it stayed tightened for good. */
 const REFRAME_HOLD_MS = 500;
+/** How far back the frame remembers where the mid has been. A live book can
+ * walk dollars a second while its body spans a few dollars either side, so a
+ * frame sized to the body alone lost the market almost every second and
+ * reframed almost every second (measured on live BTC/USD, 2026-12-15: 18
+ * designed moves in 30s, the mid off screen for much of it). Framing the
+ * body around every mid of the last half minute keeps the market on screen
+ * and the frame still while it wanders inside that range. */
+const TRAVEL_WINDOW_MS = 30_000;
+/** One remembered mid per this many ms is enough to bound the range. */
+const TRAVEL_SAMPLE_MS = 250;
+/** Zoom-out floor when the book has no extent yet; with one, the floor is
+ * whatever fits the whole book on screen. */
+const MIN_HELD_PPT = 0.0008;
 
 export class Camera {
   centerTick = 0;
@@ -73,6 +86,8 @@ export class Camera {
   /** When the mid first went past the deadband; null while inside it. */
   private driftSinceMs: number | null = null;
   private targetCenter = 0;
+  /** Recent mids, oldest first, at most one per TRAVEL_SAMPLE_MS. */
+  private travel: { ms: number; tick: number }[] = [];
   private initialized = false;
   private loTick = 0;
   private hiTick = 0;
@@ -89,11 +104,17 @@ export class Camera {
    * direction, and below the deepest bid it is soon negative price space.
    * When the whole extent fits the frame, the view pins to the book's
    * middle. Presentation only: a clamp decides where you may stand, never
-   * what is there. */
-  private clampCenter(tick: number): number {
+   * what is there. It binds the followed market too: zoomed out to the
+   * whole book, a view centred on the mid spent half the screen on negative
+   * prices and cut off the far asks. */
+  private clampCenter(tick: number, ppt = this.pxPerTick): number {
     if (this.hiTick <= this.loTick) return tick;
-    const half = (this.viewH * 0.5) / this.pxPerTick;
-    const slack = (this.viewH * 0.15) / this.pxPerTick;
+    const half = (this.viewH * 0.5) / ppt;
+    // The slack shrinks to nothing as the book shrinks to the frame, so a
+    // book that fits is shown whole, and the clamp moves continuously as
+    // the scale crosses that size under the hand.
+    const extentPx = (this.hiTick - this.loTick) * ppt;
+    const slack = Math.min(Math.max(extentPx - this.viewH, 0), this.viewH * 0.15) / ppt;
     const lo = this.loTick - slack + half;
     const hi = this.hiTick + slack - half;
     if (lo >= hi) return (this.loTick + this.hiTick) / 2;
@@ -104,6 +125,7 @@ export class Camera {
     midTick: number, halfSpanTicks: number, spreadTicks: number,
     viewH: number,
     profile: { frac: number; minPpt: number; maxPpt: number },
+    nowMs?: number,
   ): void {
     if (midTick === 0) return;
     // A crossed pack (spread < 0) is not a frame to stand on. Live flow
@@ -116,14 +138,26 @@ export class Camera {
     // (~8s); a replayed capture has no such guard, so a crossed stretch of a
     // recording holds the last frame until it uncrosses.
     if (spreadTicks < 0) return;
-    this.targetCenter = midTick;
+    // Frame the range the mid has travelled lately, not only where it is
+    // now (TRAVEL_WINDOW_MS has the measurement). At rest the range is the
+    // mid itself and this is the plain bird's eye around it.
+    let lo = midTick;
+    let hi = midTick;
+    if (nowMs !== undefined) {
+      this.rememberMid(midTick, nowMs);
+      for (const s of this.travel) {
+        if (s.tick < lo) lo = s.tick;
+        if (s.tick > hi) hi = s.tick;
+      }
+    }
+    this.targetCenter = (lo + hi) / 2;
     // Fit the worker's bird's-eye span into a fraction of the height. The
     // profile's maxPpt is a ceiling on how CLOSE the camera may stand, so a
     // book smaller than the frame sits inside it with room around it rather
     // than being zoomed up to fill it. The touch cap still binds on top:
     // both bests fit, whatever the span says (settleCap has the timing).
     this.viewH = viewH;
-    const span = Math.max(halfSpanTicks * 2, 12);
+    const span = Math.max(halfSpanTicks * 2 + (hi - lo), 12);
     this.fitPpt = Math.min(Math.max((viewH * profile.frac) / span, profile.minPpt), profile.maxPpt);
     this.rawCapPpt = (viewH * 0.55) / (spreadTicks + 12);
     if (!this.initialized) {
@@ -131,12 +165,28 @@ export class Camera {
       this.touchCapPpt = this.rawCapPpt;
       const ppt = Math.max(Math.min(this.fitPpt, this.touchCapPpt), 0.05);
       this.autoPxPerTick = ppt;
-      this.centerTick = midTick;
+      this.centerTick = this.targetCenter;
       this.commitPpt = ppt;
       this.heldPpt = ppt;
       this.pxPerTick = ppt;
       this.initialized = true;
     }
+  }
+
+  /** A new book: the range the old one's mid covered is not a place this
+   * market went. */
+  forgetTravel(): void {
+    this.travel.length = 0;
+  }
+
+  private rememberMid(tick: number, nowMs: number): void {
+    const last = this.travel[this.travel.length - 1];
+    if (last === undefined || nowMs - last.ms >= TRAVEL_SAMPLE_MS) {
+      this.travel.push({ ms: nowMs, tick });
+    }
+    let drop = 0;
+    while (drop < this.travel.length && nowMs - this.travel[drop].ms > TRAVEL_WINDOW_MS) drop++;
+    if (drop > 0) this.travel.splice(0, drop);
   }
 
   /** Settle the both-bests cap for this frame. A narrower spread lifts it at
@@ -203,7 +253,7 @@ export class Camera {
     // Neither is checked while the viewer's own glide is in flight — their
     // hand outranks the market.
     if (!this.detached && this.transitionStartMs === 0 && this.glideDurMs === 0) {
-      const offPx = Math.abs(this.targetCenter - this.centerTick) * this.pxPerTick;
+      const offPx = Math.abs(this.clampCenter(this.targetCenter) - this.centerTick) * this.pxPerTick;
       if (offPx > this.viewH * REFRAME_DEADBAND_FRAC) this.driftSinceMs ??= nowMs;
       else this.driftSinceMs = null;
       const drifted = this.driftSinceMs !== null && nowMs - this.driftSinceMs >= REFRAME_HOLD_MS;
@@ -229,7 +279,7 @@ export class Camera {
         this.centerTick = this.targetCenter;
       }
       this.pxPerTick = targetPxPerTick;
-      if (this.detached) this.centerTick = this.clampCenter(this.centerTick);
+      if (this.detached || this.scaleHeld) this.centerTick = this.clampCenter(this.centerTick);
       return;
     }
 
@@ -247,7 +297,7 @@ export class Camera {
     // wheeling hand made the centre stall.)
     if (this.transitionStartMs > 0) {
       if (!this.transitionPlanned) {
-        this.transitionToCenter = this.targetCenter;
+        this.transitionToCenter = this.clampCenter(this.targetCenter, targetPxPerTick);
         this.transitionToPpt = targetPxPerTick;
         this.transitionPlanned = true;
       }
@@ -284,12 +334,18 @@ export class Camera {
     // syrup — but it SETTLES: an asymptote never arrives, and every frame it
     // fails to arrive re-snaps every cell edge against the device grid.
     if (this.scaleHeld && this.pxPerTick !== targetPxPerTick) {
-      this.pxPerTick += (targetPxPerTick - this.pxPerTick) * (1 - Math.exp(-dtMs / 180));
+      // In log space: the zoom spans seven orders of magnitude, and a
+      // linear ease from 1.6 px/tick to the whole-book floor was still
+      // crawling seconds later. As a ratio, every step of the hand arrives
+      // in the same time, far out or close in.
+      this.pxPerTick = targetPxPerTick * (this.pxPerTick / targetPxPerTick) ** Math.exp(-dtMs / 180);
       if (Math.abs(targetPxPerTick / this.pxPerTick - 1) < 0.001) this.pxPerTick = targetPxPerTick;
     }
     // Re-assert the book bounds every frame: zooming out at an extreme can
-    // push the edge past the extent even though every pan was clamped.
-    if (this.detached) this.centerTick = this.clampCenter(this.centerTick);
+    // push the edge past the extent even though every pan was clamped. A
+    // hand-set scale while following is bound the same way; at any scale
+    // that does not reach the book's ends this changes nothing.
+    if (this.detached || this.scaleHeld) this.centerTick = this.clampCenter(this.centerTick);
   }
   private glideStartMs = 0;
   private glideDurMs = 0;
@@ -326,10 +382,15 @@ export class Camera {
 
   private holdScale(ppt: number): void {
     this.scaleHeld = true;
-    // Absolute bounds: deep enough out to hold the far constellation
-    // (fishing orders sit millions of ticks away), close enough in that a
-    // single row can fill a third of the screen.
-    this.heldPpt = Math.min(Math.max(ppt, 0.0008), 64);
+    // Out as far as the whole book, however far its fishing orders sit (a
+    // fixed floor stopped at about $10,000 of BTC/USD while the book rests
+    // from a cent to past $21M), and close enough in that a single row can
+    // fill a third of the screen. At the far end the book fills 80% of the
+    // height: a tenth at each end keeps the market, which sits at the very
+    // bottom of that view, clear of the chrome along the bottom edge.
+    const extent = this.hiTick - this.loTick;
+    const floor = extent > 0 ? Math.min(MIN_HELD_PPT, (this.viewH * 0.8) / extent) : MIN_HELD_PPT;
+    this.heldPpt = Math.min(Math.max(ppt, floor), 64);
   }
 
   panTicks(dTicks: number): void {

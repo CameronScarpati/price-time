@@ -60,7 +60,7 @@ function boot(): void {
     worker.postMessage({ type: "hidden", hidden: document.hidden } satisfies MainToWorker);
   });
 
-  // Input: drag pans price, wheel/pinch zooms, hover/tap inspects,
+  // Input: drag or wheel pans price, Ctrl+wheel/pinch/+/- zooms, hover/tap inspects,
   // double-click or double-tap snaps back to the market, arrows travel
   // (held = accelerate), PageUp/Down leap a screen, Home returns.
   let dragging = false;
@@ -139,9 +139,21 @@ function boot(): void {
       ui.inspectAt(e.clientX, e.clientY);
     }
   });
+  // The wheel travels the price axis, the way it scrolls a page: a mouse has
+  // no other way to move without holding a button down. Ctrl+wheel zooms,
+  // and so does a trackpad pinch, which browsers report as a wheel with
+  // ctrlKey set; that one must not reach the browser, or it zooms the page.
   window.addEventListener("wheel", (e) => {
-    renderer.camera.wheelZoom(e.deltaY);
-  }, { passive: true });
+    if (ui.explainerOpen()) return; // the panel scrolls; the book holds
+    const h = window.visualViewport?.height ?? innerHeight;
+    const px = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * h : e.deltaY;
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      renderer.camera.wheelZoom(px);
+      return;
+    }
+    if (px !== 0) renderer.camera.nudge(-px / renderer.camera.pxPerTick);
+  }, { passive: false });
   window.addEventListener("touchmove", (e) => {
     if (e.touches.length === 2) {
       const [a, b] = [e.touches[0], e.touches[1]];
@@ -178,6 +190,11 @@ function boot(): void {
       const h = window.visualViewport?.height ?? innerHeight;
       const dir = e.key === "PageDown" ? 1 : -1;
       renderer.camera.nudge((-dir * h * 0.85) / renderer.camera.pxPerTick);
+      ui.engage();
+    } else if ((e.key === "+" || e.key === "=" || e.key === "-") && !e.ctrlKey && !e.metaKey) {
+      // Ctrl/Cmd with these is the browser's own page zoom: leave it be.
+      e.preventDefault();
+      renderer.camera.wheelZoom(e.key === "-" ? 160 : -160);
       ui.engage();
     } else if (e.key === "Home" || e.key === "0") {
       renderer.camera.recenter();

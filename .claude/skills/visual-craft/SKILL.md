@@ -39,7 +39,8 @@ flash of any kind. Not softened, not gated, not brief. Gone.
    (`packedRestedAtSec` in `pipeline.ts`) and a reseed does not fade the
    whole field in.
 2. **The camera's designed move.** 650ms smootherstep, centre and zoom
-   together, fired only when the mid has stayed past a tenth of the viewport
+   together, fired only when the framing target (the middle of the range the
+   mid has covered over the last 30s) has stayed past a tenth of the viewport
    for half a second, or the committed zoom changes. Its endpoint is fixed
    when it starts: it lands there and ends, and the deadband then decides
    afresh. A move that chased the live target reversed and, near its end,
@@ -107,7 +108,9 @@ whole number of them. Two rules fall out, both measured:
   hold a whole tick either, so every tick, the centre's and each order's,
   crosses as two whole-number halves (`tick mod 2^24`, `floor(tick / 2^24)`)
   that the shader subtracts as integers, exact in any evaluation order;
-  without it the far asks drew thousands of pixels off their price.
+  without it the far asks drew thousands of pixels off their price. Past 64
+  blocks apart (only when zoomed out to the whole book) the offset is formed
+  in float, whose rounding there is under a tick.
 
 Both are presentation at the smallest scale that exists here: neither can
 move anything by as much as one device pixel.
@@ -126,7 +129,9 @@ move anything by as much as one device pixel.
   nor the ceiling sets the frame: a live book holds ~6,500 occupied levels
   and only 6 to 126 of them sit inside the price bound, so the 75% walk
   always stops at the bound (`packer.ts`) and the frame is 5e-5 of mid,
-  about ±320 ticks ($3.20 either side). That is ~1.1 px/tick, which drew rows ~1 CSS
+  about ±320 ticks ($3.20 either side), widened by the range the mid has
+  covered over the last 30s (`TRAVEL_WINDOW_MS`, `camera.ts`), so a walking
+  market stays on screen without a move for every step. That is ~1.1 px/tick, which drew rows ~1 CSS
   px (0.67 on a 3x phone whose view is 750px tall) until 2026-09-24, with a
   median of 12-16 occupied levels on screen (measured 2026-09-23 by packing
   the 120s fixture and the bundled replay).

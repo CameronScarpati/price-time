@@ -230,7 +230,7 @@ export class Renderer {
     // close-up of three bricks. minPpt is left far below any real fit so
     // legibility can never argue the frame narrower than the book.
     const spreadTicks = f32[Header.SpreadTicks];
-    this.camera.follow(mid, f32[Header.SpanHintTicks], spreadTicks, cssH, BIRDS_EYE);
+    this.camera.follow(mid, f32[Header.SpanHintTicks], spreadTicks, cssH, BIRDS_EYE, nowMs);
     this.camera.setBounds(
       f32[Header.LoTick] + f32[Header.LoTickLo], f32[Header.HiTick] + f32[Header.HiTickLo],
     );
@@ -348,6 +348,8 @@ export class Renderer {
   private consumeMeta(meta: FrameMeta, nowMs: number): void {
     if (meta.transition !== null) this.transitionStartMs = nowMs;
     this.lengthScale.frame(meta);
+    // Where the old book's mid travelled says nothing about the new one.
+    if (meta.transition !== null || meta.degraded) this.camera.forgetTravel();
     this.delegate.onMeta(meta);
   }
 
