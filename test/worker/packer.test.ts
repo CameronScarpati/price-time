@@ -55,7 +55,9 @@ describe("packFrame content", () => {
     const restedAt = (slot: number) => engine.store.id[slot] * 1.5;
     packFrame(engine, a, restedAt);
     packFrame(engine, b, restedAt);
-    expect(new Uint8Array(b)).toEqual(new Uint8Array(a));
+    // Compared as raw bytes: a deep equality over a whole frame walks every
+    // one of its bytes as a separate element and takes seconds.
+    expect(Buffer.compare(new Uint8Array(b), new Uint8Array(a))).toBe(0);
   });
 
   it("packs every header field of the hand-built book exactly", () => {
