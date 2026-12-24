@@ -65,16 +65,28 @@ always tells you), where synthetic agents drive the same engine.*
 Yes, with one honest caveat, disclosed on the page itself. The order flow is
 Bitstamp's public feed; the book, queues, fills and cancels you see are
 reconstructed from it through a local engine and verified continuously against
-the venue's own published book. In a calm 20-minute audit, the rebuilt
-top-of-book matched the venue **exactly, zero ticks of difference, on all
-118 samples** across 115,790 applied events with zero sequence gaps. In a
-60-minute audit run deliberately through a violent selloff, 340 of 346
-samples matched within one tick (98.3%), with zero gaps and a single
+the venue's own published book. On 2026-08-08, a 20-minute audit of that
+day's code matched the venue's top-of-book **exactly, zero ticks of
+difference, on all 118 samples** across 115,790 applied events with zero
+sequence gaps. On 2026-08-10, a 60-minute audit of that day's code matched
+within one tick on 340 of 346 samples (98.3%), with zero gaps and a single
 divergence that the watchdog caught and healed by rebuilding the book, which
 is the designed response, since a wrong book is thrown away, never patched
-(raw reports in `docs/perf/`). At rare margins a local match can differ from
-the venue's internal one; the piece never claims to *be* Bitstamp's engine,
-only Bitstamp's flow through an honest one.
+(raw reports for these and the runs below in `docs/perf/`). At rare margins a
+local match can differ from the venue's internal one; the piece never claims
+to *be* Bitstamp's engine, only Bitstamp's flow through an honest one.
+
+Three ten-minute runs on 2026-12-14 are there too. The first two matched
+within one tick on only 29 of 60 and 29 of 59 samples, and the watchdog
+rebuilt the book four times and twice. Both compared the venue's published
+book with the local one at the moment the response arrived, as the August
+audits had, by which time the market could have moved. Both also predate the
+last of the fixes to market-order handling, and the reports do not separate
+the two effects. The third run came after those fixes and compared the books
+at the published book's own timestamp, 0.2 to 1.7 seconds before arrival: 60
+of 60 samples matched, with no rebuilds. Compared on arrival, the same run
+matched 37 of 60. It is a ten-minute result, shorter than either August
+audit, and the folder holds no 20-minute or 60-minute report made since.
 
 When the feed drops (venues go down, tabs go offline) the piece never shows
 a spinner. Synthetic traders seeded from the last real book and calibrated to
