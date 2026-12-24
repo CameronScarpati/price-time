@@ -86,7 +86,12 @@ the two effects. The third run came after those fixes and compared the books
 at the published book's own timestamp, 0.2 to 1.7 seconds before arrival: 60
 of 60 samples matched, with no rebuilds. Compared on arrival, the same run
 matched 37 of 60. It is a ten-minute result, shorter than either August
-audit, and the folder holds no 20-minute or 60-minute report made since.
+audit, so two longer runs were made on 2026-12-24 from a hosted Linux machine
+(on-arrival timing depends on the network path): the 20-minute run matched
+within one tick on 119 of 119 samples at the published book's own timestamp
+and 80 of 119 on arrival, with no rebuilds and zero gaps, and the 60-minute
+run matched on 352 of 354 at that timestamp, the two misses being 25 and 491
+ticks on the ask, and 113 of 354 on arrival, with no rebuilds and zero gaps.
 
 When the feed drops (venues go down, tabs go offline) the piece never shows
 a spinner. Synthetic traders seeded from the last real book and calibrated to
