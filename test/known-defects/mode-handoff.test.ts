@@ -1,0 +1,121 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { Side } from "../../src/engine/types";
+import {
+  BEST_ASK, BEST_BID, DEEP_BID, closeRig, openRig, orderMessage, snapshotOf, type VenueOrder,
+} from "./harness";
+
+/** One source hands the stage to another: what belonged to the old one must
+ * not be shown as the new one's, and nothing streams for nobody. */
+
+afterEach(closeRig);
+
+describe("the tape across a handoff", () => {
+  async function understudyThenLive() {
+    const rig = openRig();
+    rig.pipeline.start("auto", 1);
+    await rig.run(1_000);
+    rig.venue.goDown();
+    await rig.runUntil(() => rig.frame().tape.length >= 3, 300_000);
+    const simulated = rig.frame();
+    rig.venue.comeBack();
+    await rig.runUntil(() => rig.mode === "live" && !rig.frame().degraded, 60_000);
+    return { rig, simulated, live: rig.frame() };
+  }
+
+  it("control: the understudy trades, and live flows again after it", async () => {
+    const { rig, simulated, live } = await understudyThenLive();
+    expect(simulated.mode).toBe("synthetic");
+    expect(simulated.narration).toContain("last trade");
+    expect(live.mode).toBe("live");
+    expect(live.stats.orders).toBe(rig.venue.book.size);
+  });
+
+  it("control: live without an outage shows its own trades and no others", async () => {
+    const rig = openRig();
+    rig.pipeline.start("auto", 1);
+    await rig.run(1_000);
+    expect(rig.frame()).toMatchObject({ tape: [], stats: { tradesPerMin: 0 } });
+    expect(rig.frame().narration).not.toContain("last trade");
+    const maker = rig.venue.create(Side.Bid, DEEP_BID);
+    await rig.run(100);
+    rig.venue.fill(maker);
+    expect(rig.frame()).toMatchObject({ tape: [{ tick: DEEP_BID }], stats: { tradesPerMin: 1 } });
+    expect(rig.frame().narration).toContain("last trade");
+  });
+
+  // src/worker/pipeline.ts:130 (also 148): a new source starts without clearing the tape, the trade times or the last trade, so simulated trades stand under the live label.
+  it.fails("live shows no simulated trade after the understudy", async () => {
+    const { live } = await understudyThenLive();
+    expect({
+      tapeRows: live.tape.length,
+      tradesPerMin: live.stats.tradesPerMin,
+      narratesATrade: live.narration.includes("last trade"),
+    }).toEqual({ tapeRows: 0, tradesPerMin: 0, narratesATrade: false });
+  });
+});
+
+describe("order age across the end of a replay", () => {
+  const ORDER = 5_000_001;
+
+  /** Watch one deep order for ten seconds of a recording made months ago. */
+  async function watchFor10s(recordingMs: number) {
+    const rig = openRig();
+    const recordedMs = Date.now() - 100 * 86_400_000;
+    const deep: VenueOrder = { side: Side.Bid, tick: DEEP_BID, amount: "1.00000000" };
+    const book = new Map<number, VenueOrder>([
+      [ORDER, deep],
+      [ORDER + 1, { side: Side.Bid, tick: BEST_BID, amount: "1.00000000" }],
+      [ORDER + 2, { side: Side.Ask, tick: BEST_ASK, amount: "1.00000000" }],
+    ]);
+    rig.venue.capture = [
+      { type: "msg", at: 0, data: orderMessage("order_created", ORDER, deep, recordedMs, 1) },
+      { type: "snapshot", at: 10, data: snapshotOf(book, recordedMs * 1000 + 10_321) },
+      {
+        type: "msg", at: recordingMs,
+        data: orderMessage("order_created", ORDER + 3, { ...deep, tick: DEEP_BID - 1 }, recordedMs + recordingMs, 2),
+      },
+    ].map((record) => JSON.stringify(record)).join("\n");
+    rig.pipeline.start("replay", 1, "capture.jsonl");
+    await rig.idle(10_000);
+    return { mode: rig.mode, ageSec: rig.pipeline.inspectById(ORDER)?.ageSec };
+  }
+
+  it("control: an order's age runs on while the replay does", async () => {
+    expect(await watchFor10s(60_000)).toEqual({ mode: "replay", ageSec: expect.closeTo(10, 0) });
+  });
+
+  // src/worker/pipeline.ts:247: the simulation's seed takes each order's recorded timestamp as its arrival, so a carried-over order shows the age of the recording.
+  it.fails("a carried-over order's age continues from what it was", async () => {
+    expect(await watchFor10s(5_000)).toEqual({ mode: "synthetic", ageSec: expect.closeTo(10, 0) });
+  });
+});
+
+describe("a hidden tab", () => {
+  /** The most sockets open at any step of 30 s after the tab was (or was not) hidden. */
+  async function mostOpenSockets(opts: { outage: boolean; hide: boolean }) {
+    const rig = openRig();
+    rig.pipeline.start("auto", 1);
+    await rig.run(1_000);
+    if (opts.outage) rig.venue.goDown();
+    await rig.run(4_000);
+    const modeBefore = rig.mode;
+    if (opts.hide) rig.pipeline.setHidden(true);
+    rig.venue.comeBack();
+    let most = 0;
+    await rig.run(30_000, () => { most = Math.max(most, rig.venue.openSockets); });
+    return { modeBefore, most };
+  }
+
+  it("control: a tab hidden while live holds no socket", async () => {
+    expect(await mostOpenSockets({ outage: false, hide: true })).toEqual({ modeBefore: "live", most: 0 });
+  });
+
+  it("control: a visible tab does reconnect from the understudy", async () => {
+    expect(await mostOpenSockets({ outage: true, hide: false })).toEqual({ modeBefore: "synthetic", most: 1 });
+  });
+
+  // src/worker/pipeline.ts:352 (also 366): the understudy's probe for live never looks at the hidden flag, so a hidden tab reconnects and streams.
+  it.fails("a tab hidden while the understudy runs holds no socket", async () => {
+    expect(await mostOpenSockets({ outage: true, hide: true })).toEqual({ modeBefore: "synthetic", most: 0 });
+  });
+});
