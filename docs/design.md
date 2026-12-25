@@ -222,9 +222,12 @@ socket delivery lags the snapshot, the buffer holds creates and changes from bef
 the snapshot moment for orders the snapshot already saw die, and replaying them
 resurrects dead orders as phantoms** — stale quotes inside the spread, a book that
 crosses itself and looks plausible doing it. So the drain has one timestamp rule:
-deletions always apply (unknown ids are ignored), but rests and reduces strictly
-older than the snapshot's `microtimestamp` are dropped. Venue event stamps and the
+deletions always apply (unknown ids are ignored), but rests and reduces from a
+millisecond before the snapshot's own are dropped. Venue event stamps and the
 snapshot stamp share the venue's clock, which is what makes the comparison sound.
+Event stamps are whole milliseconds and the snapshot's is finer, so a message in
+the snapshot's own millisecond may have come after it: it is kept, because an order
+created then is in no snapshot and in no later message.
 
 The same clock exposes a second trap, found when a soak that had read well began
 to fail. The REST book can be served stale: the bundled replay session's

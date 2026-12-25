@@ -30,3 +30,24 @@ export function firstOrderMicro(buffered: readonly SourceEvent[]): number | null
   }
   return null;
 }
+
+/**
+ * Whether a buffered message must be left out of the drain because the
+ * snapshot is newer. The buffer can hold rests and reduces from before the
+ * snapshot for orders the snapshot already saw die, and applying one would
+ * resurrect a dead order that then crosses the book. A removal is always
+ * safe: an id the book does not hold is ignored.
+ *
+ * Older means an earlier millisecond. A message stamped in the snapshot's
+ * own millisecond may have come after it, and dropping an order created then
+ * would lose it for good, while applying one the snapshot already includes
+ * ends at the same book: the commands are idempotent, and a removal in that same
+ * millisecond is in the buffer behind it.
+ */
+export function predatesSnapshot(event: SourceEvent, snapMicro: number): boolean {
+  return (
+    event.type === "command" &&
+    (event.cmd.kind === "rest" || event.cmd.kind === "reduce") &&
+    Math.floor(event.cmd.micro / 1000) < Math.floor(snapMicro / 1000)
+  );
+}

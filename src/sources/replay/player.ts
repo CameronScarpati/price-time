@@ -1,5 +1,5 @@
 import type { FlowSource, SourceEvent, SourceSink } from "../source";
-import { snapshotCoversStream } from "../bitstamp/coverage";
+import { predatesSnapshot, snapshotCoversStream } from "../bitstamp/coverage";
 import { isOrderMessage, isTradeMessage } from "../bitstamp/messages";
 import type { RawSnapshot } from "../bitstamp/messages";
 import { normalizeOrderMessage, normalizeSnapshot, normalizeTradeMessage } from "../bitstamp/normalize";
@@ -155,18 +155,10 @@ export class ReplaySource implements FlowSource {
       }
       if (record.type === "snapshot") {
         this.seeded = true;
-        // Same drain discipline as the live source: state-bearing events
-        // older than the snapshot moment would resurrect dead orders.
+        // Same drain discipline as the live source.
         const snapMicro = Number(record.data.microtimestamp);
         for (const buffered of this.preSeedBuffer) {
-          if (
-            buffered.type === "command" &&
-            (buffered.cmd.kind === "rest" || buffered.cmd.kind === "reduce") &&
-            buffered.cmd.micro < snapMicro
-          ) {
-            continue;
-          }
-          sink(buffered);
+          if (!predatesSnapshot(buffered, snapMicro)) sink(buffered);
         }
         this.preSeedBuffer = [];
         sink({ type: "status", status: { phase: "flowing" } });

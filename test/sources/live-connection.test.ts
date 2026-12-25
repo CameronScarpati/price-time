@@ -126,8 +126,7 @@ describe("an order created just after the snapshot was read", () => {
       .toEqual({ live: { held: true, flowing: true, gaps: 0 }, replayed: true });
   });
 
-  // src/sources/bitstamp/live.ts:246 (also src/sources/replay/player.ts:165): a buffered message stamped in whole milliseconds compares as older than a finer snapshot stamp in the same millisecond and is dropped. That the venue cuts its message stamps down to the millisecond is an assumption, UNCHECKED.
-  it.fails("an order created in the snapshot's own millisecond is held", async () => {
+  it("an order created in the snapshot's own millisecond is held", async () => {
     expect({ live: await live(0), replayed: replayed(0) })
       .toEqual({ live: { held: true, flowing: true, gaps: 0 }, replayed: true });
   });

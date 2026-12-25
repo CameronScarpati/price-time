@@ -5,7 +5,7 @@ import { normalizeOrderMessage, normalizeSnapshot, normalizeTradeMessage } from 
 import type { Instrument } from "./normalize";
 import { parseDecimal } from "./decimal";
 import { TopOfBookHistory, type TopOfBook } from "./asof";
-import { firstOrderMicro, snapshotCoversStream } from "./coverage";
+import { firstOrderMicro, predatesSnapshot, snapshotCoversStream } from "./coverage";
 
 export interface LiveSourceConfig {
   instrument: Instrument;
@@ -242,24 +242,12 @@ export class BitstampLiveSource implements FlowSource {
       cmd: { kind: "seed", orders: normalizeSnapshot(snapshot, this.instrument) },
     });
     this.recordTop(snapMicro);
-    // Drain the buffer on top of the seed. Idempotent apply makes overlap
-    // harmless in one direction only — the other direction is a trap: if the
-    // socket lags the snapshot (slow tab, congested path), the buffer holds
-    // rests/reduces from BEFORE the snapshot moment for orders the snapshot
-    // already saw die. Applying those resurrects dead orders as phantoms that
-    // cross the book. Deletions are always safe (unknown ids are ignored);
-    // state-bearing events strictly older than the snapshot are dropped.
+    // Drain the buffer on top of the seed, without what the snapshot has
+    // already superseded.
     const buffered = this.buffer;
     this.buffer = [];
     for (const event of buffered) {
-      if (
-        event.type === "command" &&
-        (event.cmd.kind === "rest" || event.cmd.kind === "reduce") &&
-        event.cmd.micro < snapMicro
-      ) {
-        continue;
-      }
-      this.emit(event);
+      if (!predatesSnapshot(event, snapMicro)) this.emit(event);
     }
 
     this.phase = "flowing";
