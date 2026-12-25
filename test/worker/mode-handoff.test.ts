@@ -100,8 +100,7 @@ describe("order age across the end of a replay", () => {
     expect(await watchFor10s(60_000)).toEqual({ mode: "replay", ageSec: expect.closeTo(10, 0) });
   });
 
-  // src/worker/pipeline.ts:247: the simulation's seed takes each order's recorded timestamp as its arrival, so a carried-over order shows the age of the recording.
-  it.fails("a carried-over order's age continues from what it was", async () => {
+  it("a carried-over order's age continues from what it was", async () => {
     expect(await watchFor10s(5_000)).toEqual({ mode: "synthetic", ageSec: expect.closeTo(10, 0) });
   });
 });

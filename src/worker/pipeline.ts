@@ -192,7 +192,6 @@ export class Pipeline {
     this.enterMode("synthetic");
     this.syntheticSeededFromLive = seedBook.length > 0;
     this.replaceEngine("internal");
-    this.restedAtMs.clear();
     const startMicro = Date.now() * 1000;
     this.synthCursorMicro = startMicro;
     this.synthetic = new SyntheticMarket({
@@ -280,13 +279,17 @@ export class Pipeline {
         // snapshot's timestamp, which live is this moment. A recording's
         // snapshot is as old as the recording, and an age counted from it
         // on the wall clock would be the age of the file, so a replayed
-        // seed starts its orders' waiting at the seed.
+        // seed starts its orders' waiting at the seed. The understudy's seed
+        // is the book already on screen, so its orders go on waiting.
         this.detectors.bookReplaced();
-        this.restedAtMs.clear();
+        const carried = this.mode === "synthetic" ? this.restedAtMs : null;
+        this.restedAtMs = new Map();
         this.seedAtMs = atMs;
         const replayed = this.mode === "replay";
         for (const o of event.cmd.orders) {
-          this.restedAtMs.set(o.id, replayed ? atMs : Math.min(o.micro / 1000, atMs));
+          this.restedAtMs.set(
+            o.id, carried?.get(o.id) ?? (replayed ? atMs : Math.min(o.micro / 1000, atMs)),
+          );
         }
       }
     }
