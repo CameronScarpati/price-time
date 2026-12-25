@@ -87,6 +87,33 @@ Open items carried forward from verification: `order_subtype` semantics; whether
 `order_source` takes other values; cross-channel ordering skew between `live_orders`
 and `live_trades` (measured during capture, §5). None block the build.
 
+**The feed in working order** (verified live, 2026-08):
+
+- `order_deleted`/`order_changed` carry `amount_traded` **per event**: 0 means
+  cancel/resize, >0 means fill. This is the fill-vs-cancel attribution; no
+  trades join needed for state.
+- `order_changed` can carry a **price change** — a real venue modify. It must
+  relocate the order to the back of the new level (cancel + re-add), never
+  resize in place.
+- A market buy is announced by `order_created` at the placeholder price
+  `999999999.00` and reports each fill by `order_changed` at that fill's
+  price. Two forms are recorded. With amount 0 on the announcement
+  (`order_subtype` 1) it never rests, and it ends with an `order_deleted`
+  that carries `amount_traded` 0 and its volume-weighted average fill price,
+  which is off the cent grid (a recorded `63941.91523761`). With its size on
+  the announcement (`order_subtype` 2) it rests at the placeholder for the
+  one millisecond of its step, and its `order_deleted` carries the last fill
+  at that fill's price. A deletion is applied by id alone, so its price is
+  never parsed. A market sell is announced at price `0.00` with its size; it
+  cannot rest at that price, so the engine holds it outside the book for
+  its step.
+- `live_orders` messages form a verified hash chain (`pre_event_id` →
+  `event_id`); ~100–160 msg/s quiet, 99.7% of deletions are cancels.
+- `group=2` REST snapshots list same-price orders in queue order (ascending id),
+  and include orders at absurd prices ($21M+ asks) — handle the range.
+- Trade prints (`live_trades`) join by `buy_order_id`/`sell_order_id`; used for
+  cross-validation and stats only — state flows from `live_orders` alone.
+
 ---
 
 ## 2. The shape of the system
@@ -204,7 +231,54 @@ a `consume` may name an order that is not at our queue front (hidden orders,
 self-trade prevention, and internal sequencing we cannot see). The rule: **apply the
 venue's truth, count the anomaly, and surface it in the divergence metric** — never
 "correct" the venue to satisfy a local invariant. This asymmetry is explicit in the
-types (`MatchAuthority`), in the tests, and in the engine-invariants skill.
+types (`MatchAuthority`) and in the tests.
+
+**What must hold after any command, always** (`checkInvariants`, run after every
+command of the property tests):
+
+- Ticks sorted strictly ascending per side; every tick has a level and vice
+  versa; level `count`/`totalSats` equal a fresh walk of its queue.
+- Doubly-linked queue integrity (prev/next mutual, tail reachable), no cycles.
+- Queue order = arrival order: `seq` strictly increases front→back. This IS
+  price-time priority; violating it is the cardinal sin.
+- Every resting order has sats > 0. Zero-quantity phantoms fake the BBO (a
+  review found exactly this via venue resize-to-zero; it is now a cancel).
+- Store bijection: `idToSlot.size` = live orders = orders linked on the book.
+
+**Authority, in practice:**
+
+- `internal` (synthetic): the matcher decides. The book may NEVER cross — a
+  crossed internal book means the matcher left money on the table. Strict mode
+  in `checkInvariants`. An internal seed that would cross throws: the pipeline
+  must sanitize handoff seeds (`sanitizeSeed`).
+- `external` (live/replay): the venue decides. Transient crossing is absorbed
+  truth, not a bug; disagreements increment anomaly counters and are never
+  "corrected". A venue fill against a non-front order is applied AND counted.
+- Commands are authority-checked: `place/cancel/replace` require internal,
+  `rest/reduce/remove` require external, mixing throws. Don't weaken this to
+  "absorb" — a mixed stream is a pipeline bug, not a market condition.
+
+**Semantics that look wrong but are right:**
+
+- `replace` re-enters as a fresh arrival: priority reset is the real rule, and
+  a replace that crosses executes. It validates BEFORE touching the resting
+  order (atomic reject).
+- A venue price-modify (`reduce` with a different tick) relocates to the BACK
+  of the new level as cancel + re-add events. Orders do not slide.
+- `remove` with `tradedSats > 0` books the LOCAL remainder as the fill and
+  counts any magnitude disagreement (`traded-mismatch`) — local ledger
+  conservation wins, divergence is surfaced.
+- IOC/market remainders emit `unfilled` — that event exists so conservation is
+  observable; don't delete it as "unused".
+
+**Changing it.** If you add a command or
+order type: (1) extend the generators so the new path is actually reachable —
+a property suite that can't generate your feature proves nothing; (2) add
+example tests pinning exact semantics; (3) if it touches consumption, it must
+go through `consumeSlot` — one consumption path is what keeps live mode honest.
+Determinism: same command stream → byte-identical event stream (JSON compare),
+with no Map-iteration-order dependence in any engine path. If a change needs a
+clock, it belongs in the pipeline, and the time enters as a command field.
 
 ---
 
@@ -854,7 +928,7 @@ src/
   ui/            provenance, inspector, tape, controls, explainer, narrator
   app.ts
 tools/           capture, dev-relay, net-probe, screenshot, smoke
-docs/            brief.md, design.md
+docs/            brief.md, design.md, craft.md, reconstruction.md, verifying.md
 .claude/skills/  book-reconstruction, engine-invariants, device-performance,
                  truth-rules, visual-craft, verifying-a-change
                  (+ capture-replay if it earns its place)
