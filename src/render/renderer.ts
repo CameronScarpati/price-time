@@ -360,12 +360,12 @@ export class Renderer {
   debugFrame(): { header: number[]; sample: number[][] } | null {
     const f = this.latest;
     if (f === null) return null;
-    const header = [...f.f32.slice(0, FRAME_HEADER_FLOATS)];
+    const header = [...f.f32.subarray(0, FRAME_HEADER_FLOATS)];
     const count = f.f32[Header.InstanceCount];
     const sample: number[][] = [];
     for (let i = 0; i < Math.min(count, 8); i++) {
       const base = FRAME_HEADER_FLOATS + i * FRAME_STRIDE;
-      sample.push([...f.f32.slice(base, base + FRAME_STRIDE)]);
+      sample.push([...f.f32.subarray(base, base + FRAME_STRIDE)]);
     }
     return { header, sample };
   }

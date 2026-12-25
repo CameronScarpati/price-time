@@ -1,0 +1,87 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "oxc", "unicorn", "import", "vitest"],
+  "jsPlugins": ["./tools/lint/venue-numbers.js"],
+  "categories": { "correctness": "error" },
+  "options": { "denyWarnings": true, "reportUnusedDisableDirectives": "error" },
+  "rules": {
+    "import/no-cycle": "error",
+    "typescript/no-explicit-any": "error",
+    "vitest/no-focused-tests": "error",
+    "vitest/no-disabled-tests": "error",
+    "vitest/expect-expect": "off",
+    "vitest/no-conditional-expect": "off",
+    "vitest/no-standalone-expect": "off",
+    "vitest/require-to-throw-message": "off"
+  },
+  "overrides": [
+    {
+      "files": ["src/**"],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          { "object": "Math", "property": "random", "message": "Randomness comes from the seeded Prng." }
+        ],
+        "no-restricted-imports": [
+          "error",
+          { "patterns": [{ "regex": "^[^.]", "message": "The site has no runtime dependencies." }] }
+        ]
+      }
+    },
+    {
+      "files": ["src/engine/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          { "patterns": [{ "regex": "^([^.]|\\.\\.)", "message": "The engine depends on nothing outside src/engine." }] }
+        ]
+      }
+    },
+    {
+      "files": ["src/engine/**", "src/sources/synthetic/**", "src/worker/packer.ts", "src/detect/**", "src/render/layout.ts"],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          { "name": "Date", "message": "No clock here: time arrives as data." },
+          { "name": "performance", "message": "No clock here: time arrives as data." },
+          { "name": "setTimeout", "message": "No clock here: time arrives as data." },
+          { "name": "setInterval", "message": "No clock here: time arrives as data." },
+          { "name": "requestAnimationFrame", "message": "No clock here: time arrives as data." },
+          { "name": "crypto", "message": "Randomness comes from the seeded Prng." },
+          { "name": "fetch", "message": "No I/O here." },
+          { "name": "WebSocket", "message": "No I/O here." },
+          { "name": "XMLHttpRequest", "message": "No I/O here." },
+          { "name": "localStorage", "message": "No I/O here." },
+          { "name": "indexedDB", "message": "No I/O here." },
+          { "name": "self", "message": "No global scope here." },
+          { "name": "globalThis", "message": "No global scope here." },
+          { "name": "window", "message": "No global scope here." },
+          { "name": "document", "message": "No global scope here." },
+          { "name": "console", "message": "No I/O here." }
+        ]
+      }
+    },
+    {
+      "files": ["src/sources/bitstamp/**", "src/sources/replay/**"],
+      "excludeFiles": ["src/sources/bitstamp/decimal.ts"],
+      "rules": { "price-time/venue-numbers": "error" }
+    },
+    {
+      "files": ["src/app.ts", "src/render/**", "src/ui/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              { "regex": "^[^.]", "message": "The site has no runtime dependencies." },
+              {
+                "regex": "/(engine/[^t]|sources/([^bs]|s[^o]|bitstamp/[^d])|detect/|worker/([^p]|p[^r]))",
+                "message": "The worker owns the book. The main thread knows it only through worker/protocol."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

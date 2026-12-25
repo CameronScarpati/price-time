@@ -218,7 +218,7 @@ describe("book checks during a pause", () => {
     rig.pipeline.start("live", 1);
     await rig.run(2_000);
     if (paused) rig.pipeline.pause();
-    for (const [id, o] of [...rig.venue.book]) {
+    for (const [id, o] of rig.venue.book) {
       if (o.side === Side.Bid && o.tick > BEST_BID - 5) rig.venue.cancel(id);
     }
     await rig.run(130_000);

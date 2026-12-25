@@ -7,7 +7,7 @@ import { BTCUSD } from "../sources/bitstamp/normalize";
 import { loadCapture } from "../sources/replay/format";
 import { ReplaySource } from "../sources/replay/player";
 import { QUIET_BTCUSD, SyntheticMarket, type SyntheticCalibration } from "../sources/synthetic/market";
-import type { FlowSource, SourceEvent, SourceKind } from "../sources/source";
+import type { SourceEvent, SourceKind } from "../sources/source";
 import { packFrame } from "./packer";
 import { Header, type ClockInfo, type FrameMeta, type InspectionResult, type TapeRow } from "./protocol";
 
@@ -80,7 +80,6 @@ export class Pipeline {
   private synthCursorMicro = 0;
   private lastPumpMs = 0;
 
-  private liveFlowing = false;
   private liveDownSinceMs: number | null = null;
   private hidden = false;
   private syntheticSeededFromLive = false;
@@ -96,7 +95,6 @@ export class Pipeline {
   private volEma = 1.2;
   private lastVolSampleMs = 0;
 
-  private msgCount = 0;
   private msgWindow: number[] = [];
 
   private pumpTimer: ReturnType<typeof setInterval> | null = null;
@@ -246,11 +244,9 @@ export class Pipeline {
     const phase = event.status.phase;
     if (from === "live") {
       if (phase === "flowing") {
-        this.liveFlowing = true;
         this.liveDownSinceMs = null;
         this.degraded = false;
       } else {
-        this.liveFlowing = false;
         this.liveDownSinceMs ??= Date.now();
         this.degraded = true;
       }
@@ -331,7 +327,6 @@ export class Pipeline {
         default:
           break;
       }
-      this.msgCount++;
     }
     this.msgWindow.push(atMs);
     this.detectors.observe(events, atMs);

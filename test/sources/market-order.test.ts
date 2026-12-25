@@ -260,7 +260,7 @@ describe("a venue market order through the external engine", () => {
     expect(engine.anomalies.get("reduce-unknown-order") ?? 0).toBe(0);
     expect(engine.unexpectedAnomalyCount()).toBe(0);
     // Eighteen fill reports, and nothing else: no rest, no cancel, no anomaly.
-    expect(kinds(forMarketOrder)).toEqual(new Array(18).fill("taken"));
+    expect(kinds(forMarketOrder)).toEqual(Array.from({ length: 18 }).fill("taken"));
     const taken = forMarketOrder.reduce((sum, e) => sum + (e.kind === "taken" ? e.sats : 0), 0);
     // The sum of amount_traded over the venue's eighteen reports.
     expect(taken).toBe(363_812_937);

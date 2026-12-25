@@ -1,5 +1,5 @@
-import { Side, opposite, type EngineEvent, type Micro, type OrderId, type PriceTick, type Sats, type SeedOrder } from "../../engine/types";
-import type { FlowSource, SourceEvent, SourceSink } from "../source";
+import { Side, type EngineEvent, type Micro, type OrderId, type PriceTick, type Sats, type SeedOrder } from "../../engine/types";
+import type { FlowSource, SourceSink } from "../source";
 import { Prng } from "./prng";
 
 /**

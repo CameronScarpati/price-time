@@ -115,7 +115,7 @@ class FakeNode {
     }
     throw new Error(`no .${className}`);
   }
-  private tryFind(className: string): FakeNode | null {
+  tryFind(className: string): FakeNode | null {
     try {
       return this.find(className);
     } catch {
