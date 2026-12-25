@@ -38,6 +38,13 @@ describe("parseDecimal edges", () => {
     // A trailing dot parses as its whole part.
     expect(parseDecimal("65037.", 2)).toBe(6_503_700);
   });
+
+  // Expected to fail: the padding lands after the exponent ("1e-8" becomes
+  // "1e-800000000"), which Number() reads as 0, so a size turns to nothing
+  // without a word.
+  it.fails("rejects exponent notation instead of reading it as zero", () => {
+    expect(() => parseDecimal("1e-8", 8)).toThrow();
+  });
 });
 
 describe("formatDecimal edges", () => {

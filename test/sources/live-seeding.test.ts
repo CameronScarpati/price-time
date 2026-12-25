@@ -87,6 +87,35 @@ describe("live seeding: the snapshot must be covered by the buffered stream", ()
     vi.unstubAllGlobals();
   });
 
+  // Expected to fail: the amount is parsed outside the try that guards the
+  // fetch, so the error escapes as an unhandled rejection, no retry is
+  // scheduled, and the source stays in seeding.
+  it.fails("fetches again when a snapshot holds an amount that does not parse", async () => {
+    const bad = snapshot(FIRST_MESSAGE_MICRO + 250_000, [78]);
+    bad.asks[0][1] = "0.500000001";
+    queue.push(bad, snapshot(FIRST_MESSAGE_MICRO + 250_000, [78]));
+
+    // The test runner would report the escaped rejection as its own error.
+    const listeners = process.rawListeners("unhandledRejection");
+    process.removeAllListeners("unhandledRejection");
+    process.on("unhandledRejection", () => {});
+    try {
+      const source = new BitstampLiveSource({ instrument: BTCUSD });
+      source.start(() => {});
+      const ws = FakeSocket.last!;
+      ws.onopen!();
+      ws.onmessage!({ data: orderMessage("order_created", 500, FIRST_MESSAGE_MICRO, 1) });
+      await vi.advanceTimersByTimeAsync(10_000);
+      vi.useRealTimers();
+      await new Promise((resolve) => setImmediate(resolve));
+      source.stop();
+    } finally {
+      process.removeAllListeners("unhandledRejection");
+      for (const l of listeners) process.on("unhandledRejection", l as NodeJS.UnhandledRejectionListener);
+    }
+    expect(fetched).toBe(2);
+  });
+
   it("refetches a snapshot that is older than the first buffered order message", async () => {
     // Order 77 was cancelled between the stale snapshot's moment and the
     // first message the socket delivered: no message will ever name it.
