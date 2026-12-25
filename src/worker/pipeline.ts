@@ -150,11 +150,26 @@ export class Pipeline {
     this.invalidateFrame();
   }
 
+  /** Another source takes over. What the last one printed, counted and said
+   * described its own market and must not stand under the new label. */
+  private enterMode(to: SourceKind): void {
+    if (to !== this.mode) {
+      this.tape = [];
+      this.createTimes = [];
+      this.cancelTimes = [];
+      this.tradeTimes = [];
+      this.sizeSamples = [];
+      this.msgWindow = [];
+      this.detectors.sourceReplaced();
+    }
+    this.mode = to;
+  }
+
   private startLive(): void {
     // A held frame keeps its book: live's seed joins the buffer behind what
     // is already there, and replaces the book when playback reaches it.
     if (this.mode !== "live" || !this.holding) this.replaceEngine("external");
-    this.mode = "live";
+    this.enterMode("live");
     this.live = new BitstampLiveSource({
       instrument: BTCUSD,
       ...(this.wsUrl !== undefined ? { wsUrl: this.wsUrl } : {}),
@@ -172,7 +187,9 @@ export class Pipeline {
 
   private startSynthetic(seedBook: SeedOrder[]): void {
     const from = this.mode;
-    this.mode = "synthetic";
+    // Taken first: it describes the source that is leaving.
+    const calibration = this.calibration();
+    this.enterMode("synthetic");
     this.syntheticSeededFromLive = seedBook.length > 0;
     this.replaceEngine("internal");
     this.restedAtMs.clear();
@@ -180,7 +197,7 @@ export class Pipeline {
     this.synthCursorMicro = startMicro;
     this.synthetic = new SyntheticMarket({
       seed: this.seed,
-      calibration: this.calibration(),
+      calibration,
       seedBook: sanitizeSeed(seedBook),
       startMicro,
     });
@@ -192,7 +209,7 @@ export class Pipeline {
   private async startReplay(url: string): Promise<void> {
     try {
       const records = await loadCapture(url);
-      this.mode = "replay";
+      this.enterMode("replay");
       this.replaceEngine("external");
       this.restedAtMs.clear();
       this.replay = new ReplaySource(records, BTCUSD);

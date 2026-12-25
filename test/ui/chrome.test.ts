@@ -270,6 +270,18 @@ describe("Ui captions speak only while engaged", () => {
     expect(caption.textContent).toBe("a sweep");
   });
 
+  it("goes when the worker withdraws it, at once and for good", () => {
+    const { ui, root } = makeUi();
+    const caption = root.find("caption");
+    ui.engage();
+    ui.onMeta(meta({ text: "a simulated sweep", id: 1 }));
+    expect(caption.classList.contains("caption-show")).toBe(true);
+    ui.onMeta(meta(null));
+    expect(caption.classList.contains("caption-show")).toBe(false);
+    ui.onMeta(meta({ text: "a real sweep", id: 2 }));
+    expect(caption.classList.contains("caption-show")).toBe(true);
+  });
+
   it("leaves with the chrome, faded by it, and stays gone", () => {
     const { ui, root } = makeUi();
     const band = root.find("caption-band");

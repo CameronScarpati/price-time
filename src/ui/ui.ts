@@ -226,7 +226,12 @@ export class Ui {
     // is wordless but for the provenance line. The detectors keep running
     // either way; the tape and the screen-reader narration do not wait on
     // this.
-    if (meta.caption !== null && meta.caption.id !== this.lastCaptionId) {
+    if (meta.caption === null) {
+      // Withdrawn: another source took over, and the sentence was about the
+      // market that went away.
+      if (this.captionLive) this.caption.classList.remove("caption-show");
+      this.captionLive = false;
+    } else if (meta.caption.id !== this.lastCaptionId) {
       this.lastCaptionId = meta.caption.id;
       if (this.engaged(performance.now())) {
         this.caption.textContent = meta.caption.text;

@@ -188,6 +188,19 @@ export class Detectors {
     this.twoSidedSinceMs = null;
   }
 
+  /** Another source took over: its market has no past here yet. The caption
+   * cooldowns stay, since they are about the viewer. */
+  sourceReplaced(): void {
+    this.bookReplaced();
+    this.sweep = null;
+    this.watchingRefill = null;
+    this.cancelTimes = [];
+    this.msgTimes = [];
+    this.lastTradeTick = null;
+    this.quietSince = null;
+    this.caption = null;
+  }
+
   private say(key: string, text: string, nowMs: number, cooldownMs: number): void {
     const last = this.lastCaptionAt.get(key);
     if (last !== undefined && nowMs - last < cooldownMs) return;

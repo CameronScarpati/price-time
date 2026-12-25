@@ -43,14 +43,30 @@ describe("the tape across a handoff", () => {
     expect(rig.frame().narration).toContain("last trade");
   });
 
-  // src/worker/pipeline.ts:130 (also 148): a new source starts without clearing the tape, the trade times or the last trade, so simulated trades stand under the live label.
-  it.fails("live shows no simulated trade after the understudy", async () => {
+  it("live shows no simulated trade after the understudy", async () => {
     const { live } = await understudyThenLive();
     expect({
       tapeRows: live.tape.length,
       tradesPerMin: live.stats.tradesPerMin,
       narratesATrade: live.narration.includes("last trade"),
     }).toEqual({ tapeRows: 0, tradesPerMin: 0, narratesATrade: false });
+  });
+});
+
+describe("the tape of a market that went away", () => {
+  it("does not stand under the simulated label", async () => {
+    const rig = openRig();
+    rig.pipeline.start("auto", 1);
+    await rig.run(1_000);
+    const maker = rig.venue.create(Side.Bid, DEEP_BID);
+    await rig.run(100);
+    rig.venue.fill(maker);
+    const live = rig.frame();
+    expect(live).toMatchObject({ mode: "live", tape: [{ tick: DEEP_BID }] });
+    rig.venue.goDown();
+    await rig.runUntil(() => rig.mode === "synthetic", 10_000);
+    expect(rig.frame().tape.filter((row) => row.tick === DEEP_BID)).toEqual([]);
+    expect(rig.frame().caption).toBeNull();
   });
 });
 
