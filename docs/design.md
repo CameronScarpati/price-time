@@ -202,12 +202,12 @@ authority command: "resting order X traded quantity Q, aggressor side S." `consu
 runs through the same queue-consumption code as internal matching, so live mode
 exercises the same code path synthetic mode does. Deliberate v1 subset: stops,
 pegs, hidden, GTD are **out** — the live feed cannot express them and the v1 scenes
-don't need them; iceberg is implemented for synthetic mode only (it is inferable
+don't need them; iceberg is not implemented either (it is inferable
 but not certain from live data). This subset is a decision, not an accident.
 
 **Allocation.** Price-time (FIFO) is the rule, matching Bitstamp. A pro-rata
-allocator exists behind the same interface for the staged comparison scene
-(synthetic mode only, v1.5) — fills raining across a whole level at once instead of
+allocator is not built. It would serve a staged comparison scene in synthetic
+mode — fills raining across a whole level at once instead of
 eating it front-to-back is the single clearest way to show *why* time priority
 matters.
 
@@ -219,7 +219,7 @@ field. Nothing on the render side consumes events: since the sprite layer was
 removed, the book changing is the only mark a trade or a cancel makes.
 
 **Determinism.** The engine is a deterministic state machine over its command log.
-Synthetic mode uses a seeded PRNG (xoshiro128**); same seed → bit-identical event
+Synthetic mode uses a seeded PRNG (mulberry32); same seed → bit-identical event
 log (tested by hashing). Live mode is recordable: the normalized event stream is the
 command log, so any live session replays exactly.
 
@@ -232,6 +232,9 @@ self-trade prevention, and internal sequencing we cannot see). The rule: **apply
 venue's truth, count the anomaly, and surface it in the divergence metric** — never
 "correct" the venue to satisfy a local invariant. This asymmetry is explicit in the
 types (`MatchAuthority`) and in the tests.
+
+The engine is the piece's accuracy contract: a subtly wrong book rendered
+beautifully is the failure this project exists to avoid.
 
 **What must hold after any command, always** (`checkInvariants`, run after every
 command of the property tests):
@@ -318,7 +321,7 @@ exists until a covered snapshot arrives.
 does not equal the last seen `event_id` is a gap. On gap: discard the book,
 re-seed from REST. Never patch across a gap — every patched book is a book that
 looks right and is wrong. Same response to `bts:request_reconnect` and socket loss:
-reconnect, re-subscribe, re-seed. If re-seeding takes longer than ~1s, the piece
+reconnect, re-subscribe, re-seed. If live stays down longer than 2.5s, the piece
 cross-fades to synthetic (seeded from the last good state) rather than showing a
 stall, and fades back when live is healthy (§10).
 
@@ -752,14 +755,14 @@ labeled playback-time effect (§10), never a silent lag.
 | Time to first motion | < 2.0s on 4G-class network | first order/trade animation after navigation |
 | JS heap | < 150MB; zero steady-state per-frame allocation | DevTools allocation sampling on-device |
 | Bundle | ≤ 150KB gzipped JS | build output; no framework makes this comfortable |
-| Battery/data | hidden tab disconnects WS within 5s; live stream ≈ 30KB/s disclosed in explainer; metered/reduced-data falls back to replay | Page Visibility API; Network Information where available |
+| Battery/data | hidden tab disconnects WS within 5s; live stream ≈ 30KB/s; a metered or reduced-data connection is not detected (planned; not yet built) | Page Visibility API |
 
 An in-page perf HUD (`?hud=1`) shows the live frame-time distribution so on-device
-measurement is a matter of opening the page, per the performance skill.
+measurement is a matter of opening the page, per `docs/verifying.md`.
 
 **Measured so far** (results also in the README): worker-side `packFrame` costs
 0.873ms for the full 8,768-order live book (Node bench, `test/perf/pack-bench`);
-shipped JS is ~10KB gzip main + ~12KB worker against the 150KB budget; the live
+shipped JS is ~17KB gzip main + ~14KB worker against the 150KB budget; the live
 soak numbers are in `docs/perf/`. Frame-time percentiles from this build
 environment's software-rasterized headless Chromium are not meaningful GPU numbers
 and are not quoted as such; the on-device measurements the budget requires are an
@@ -792,37 +795,39 @@ piece eases, a change of presentation only.
 The piece is never down. The ladder:
 
 1. **Live** — Bitstamp flow through the local engine.
-2. **Synthetic** — on socket loss, forced reconnect, gap re-seed >1s, or venue
-   outage: cross-fade to agents seeded from the last good book and calibrated to
-   recent live statistics. Reconnect keeps retrying in the background (with
-   backoff); when live is healthy again, fade back.
-3. **Replay** — for contexts that should not stream (reduced-data preference,
-   metered connection where detectable, no WebSocket): a bundled recorded real
-   session, lazy-loaded (~a few MB once beats ~100MB/hr streaming). Also a
-   user-selectable mode for scrubbing.
+2. **Synthetic** — when a socket loss, forced reconnect, gap re-seed or venue
+   outage keeps live from flowing for 2.5s (`LIVE_GRACE_MS`): cross-fade to
+   agents seeded from the last good book and calibrated to recent live
+   statistics. A probe looks for live again about every 10s
+   (`PROBE_INTERVAL_MS`); when one flows, fade back.
+3. **Replay** — a bundled recorded real session (about 1.8MB), loaded only when
+   asked for with `?mode=replay`. Nothing selects it automatically: a
+   reduced-data preference, a metered connection or a missing WebSocket does not
+   switch to it, and it cannot be scrubbed.
 
 **Deviation from the brief (argued):** the brief positions Binance L2 as "fallback
 texture." This design drops Binance entirely. An L2 book cannot show a queue, so an
 L2 fallback silently swaps in a different *kind* of picture — one that fails the
 piece's premise — while doubling the reconstruction surface (second protocol,
 second stitch algorithm, second failure set). The brief's own degradation design
-(synthetic seeded from live, then replay) covers every outage more honestly.
+(synthetic seeded from live) covers every outage more honestly.
 Second deviation, small: a looping replay would violate "never loops," so replay
-is not the terminal fallback for outages — when a capture ends in auto-fallback
-contexts, it hands off to synthetic seeded from the capture's final state, labeled.
+is not a fallback for outages — when a capture ends, it hands off to synthetic
+seeded from the capture's final state, labeled.
 
 **Pause and time.** Three clocks, kept distinct: engine time (event sequence), wall
-clock, playback time. Pause freezes playback while buffering live events (ring
-buffer, ~10 minutes); resume either fast-forwards (labeled "catching up ×8") or
-hard-cuts to live (buffer dropped, labeled). Speed control scales playback against
-wall clock and exists only behind the live edge. A clock chip in the engaged chrome
-always says which clock the viewer is riding ("live" / "−38s · catching up").
+clock, playback time. Pause freezes playback while buffering live events (the
+buffer has no size limit); resume fast-forwards through them at eight times real
+time (`CATCH_UP_SPEED`). There is no cut to live and no speed control. A clock chip
+in the engaged chrome says which clock the viewer is riding ("live" / "paused · 38s
+behind" / "catching up ×8 · 38s").
 
 **Provenance.** One quiet, always-present line, bottom edge:
 
 - `● live: Bitstamp BTC/USD order flow → local matching engine`
-- `● simulated: seeded from live state 14s ago`
-- `● replay: recorded 2026-08-07, real Bitstamp flow`
+- `● simulated: synthetic agents, seeded from the last real book` (or `not seeded
+  from a real book`)
+- `● replay: recorded Bitstamp BTC/USD flow → local matching engine`
 
 The dot's shape+color encodes mode redundantly. **The label leads the data:** on
 any mode transition the mark changes at or before the first non-live pixel, never
@@ -886,7 +891,7 @@ spine must be solid first, and the brief agrees on the ordering.
   continuity stats, divergence and anomaly counts, cross-channel skew distribution.
 - **CI smoke:** build + tests + a Playwright screenshot of the page running a
   deterministic synthetic seed, diffed loosely for "something is drawn."
-- **Manual visual checks** (CLAUDE.md): watch it for a full minute; watch a narrow
+- **Manual visual checks** (`docs/verifying.md`): watch it for a full minute; watch a narrow
   viewport; watch the live→synthetic fade by killing the network; watch
   reduced-motion mode.
 
@@ -917,7 +922,7 @@ spine must be solid first, and the brief agrees on the ordering.
 
 ```
 src/
-  engine/        book, levels, matching (fifo/pro-rata), commands, events, invariants
+  engine/        book, levels, matching (fifo), commands, events, invariants
   sources/       source interface; bitstamp/ (ws, snapshot, chain, normalize);
                  synthetic/ (agents, calibration); replay/ (capture, player)
   detect/        phenomenon detectors, caption text
