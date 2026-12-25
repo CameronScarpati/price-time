@@ -171,6 +171,8 @@ export class BitstampLiveSource implements FlowSource {
   }
 
   private scheduleReconnect(reason: string): void {
+    // A snapshot still in flight was for the socket that just closed.
+    this.generation++;
     this.clearTimers();
     if (this.ws) {
       this.ws.onclose = null;

@@ -71,8 +71,7 @@ describe("a snapshot that arrives after its socket closed", () => {
     expect(seen.healthyWithoutSocketMs).toBe(0);
   });
 
-  // src/sources/bitstamp/live.ts:212: a closed socket does not invalidate the snapshot request in flight, so its answer marks the source as flowing with nothing connected.
-  it.fails("the frame stays degraded while no socket is open", async () => {
+  it("the frame stays degraded while no socket is open", async () => {
     expect((await seed(true)).healthyWithoutSocketMs).toBe(0);
   });
 });
