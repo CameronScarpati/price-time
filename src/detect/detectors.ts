@@ -52,6 +52,10 @@ const btc = (sats: Sats): string => {
  * this out after a (re)seed. */
 const VACUUM_BASELINE_MS = 10_000;
 
+/** How long withdrawals are counted before there is a usual pace to compare
+ * with: three of the ten-second windows a storm is measured in. */
+const CANCEL_BASELINE_MS = 30_000;
+
 export class Detectors {
   private caption: { text: string; id: number } | null = null;
   private captionSeq = 0;
@@ -61,7 +65,11 @@ export class Detectors {
   private watchingRefill: SweepState | null = null;
 
   private cancelTimes: number[] = [];
-  private cancelBaselinePerSec = 4;
+  /** The pace the storm is judged against, null until it has been measured. */
+  private cancelBaselinePerSec: number | null = null;
+  /** Cancels since the first look, while that measurement runs. */
+  private cancelsWatched = 0;
+  private cancelsWatchedSinceMs: number | null = null;
   private msgTimes: number[] = [];
   private lastTradeTick: PriceTick | null = null;
   private quietSince: number | null = null;
@@ -82,6 +90,7 @@ export class Detectors {
       } else if (event.kind === "canceled") {
         this.msgTimes.push(nowMs);
         this.cancelTimes.push(nowMs);
+        this.cancelsWatched++;
       } else if (event.kind === "rested" || event.kind === "resized" || event.kind === "taken") {
         this.msgTimes.push(nowMs);
       }
@@ -135,16 +144,28 @@ export class Detectors {
       }
     }
 
-    // Cancel storm: pace of withdrawals against a slow baseline.
+    // Cancel storm: pace of withdrawals against a slow baseline. "The usual
+    // pace" is a claim about this market, so it has to be watched first: the
+    // baseline opens at the mean of the first half minute and follows slowly
+    // from there.
     this.cancelTimes = this.cancelTimes.filter((t) => nowMs - t < 10_000);
     const cancelsPerSec = this.cancelTimes.length / 10;
-    this.cancelBaselinePerSec = this.cancelBaselinePerSec * 0.999 + cancelsPerSec * 0.001;
-    if (cancelsPerSec > this.cancelBaselinePerSec * 3 && this.cancelTimes.length > 120) {
-      this.say(
-        "cancel-storm",
-        `${this.cancelTimes.length} quotes pulled in 10s: ${(cancelsPerSec / Math.max(this.cancelBaselinePerSec, 0.1)).toFixed(0)}× the usual pace`,
-        nowMs, 30_000,
-      );
+    if (this.cancelBaselinePerSec === null) {
+      this.cancelsWatchedSinceMs ??= nowMs;
+      const watchedMs = nowMs - this.cancelsWatchedSinceMs;
+      if (watchedMs >= CANCEL_BASELINE_MS) {
+        this.cancelBaselinePerSec = this.cancelsWatched / (watchedMs / 1000);
+      }
+    } else {
+      const usual = this.cancelBaselinePerSec * 0.999 + cancelsPerSec * 0.001;
+      this.cancelBaselinePerSec = usual;
+      if (cancelsPerSec > usual * 3 && this.cancelTimes.length > 120) {
+        this.say(
+          "cancel-storm",
+          `${this.cancelTimes.length} quotes pulled in 10s: ${(cancelsPerSec / Math.max(usual, 0.1)).toFixed(0)}× the usual pace`,
+          nowMs, 30_000,
+        );
+      }
     }
 
     // Vacuum: one side of the near book empties while the other stands —
@@ -195,6 +216,9 @@ export class Detectors {
     this.sweep = null;
     this.watchingRefill = null;
     this.cancelTimes = [];
+    this.cancelBaselinePerSec = null;
+    this.cancelsWatched = 0;
+    this.cancelsWatchedSinceMs = null;
     this.msgTimes = [];
     this.lastTradeTick = null;
     this.quietSince = null;

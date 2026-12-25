@@ -13,40 +13,56 @@ afterEach(closeRig);
 
 const FRAME_MS = 16;
 
-describe("cancel-storm caption on ordinary flow", () => {
-  /** The recording averages about 377 deletions per ten seconds. */
-  const RECORDED_CANCELS_PER_SEC = 37.7;
+describe("cancel-storm caption", () => {
+  const quiet: BookGlance = {
+    midTick: 6_394_000, spreadTicks: 2,
+    bidDepthNearSats: 100_000_000, askDepthNearSats: 100_000_000, lastTradeTick: null,
+  };
+  const cancel: EngineEvent = { kind: "canceled", id: 1, side: Side.Bid, tick: 1, sats: 1, aheadSats: 0, seq: 1 };
 
-  /** The first ten seconds of the recorded session, a frame every 16 ms. */
-  async function firstSeconds(baselinePerSec?: number) {
+  /** Forty seconds of 10 cancels a second, then twenty at another pace. */
+  function pulledAt(thenPerSec: number): string[] {
+    const detectors = new Detectors();
+    const storms = new Set<string>();
+    for (let t = 0; t < 60_000; t += 10) {
+      const everyMs = 1000 / (t < 40_000 ? 10 : thenPerSec);
+      if (t % everyMs === 0) detectors.observe([cancel], t);
+      if (t % 20 === 0) detectors.glance(quiet, t);
+      const text = detectors.currentCaption()?.text;
+      if (text?.includes("quotes pulled")) storms.add(text);
+    }
+    return [...storms];
+  }
+
+  it("says nothing of a pace that holds", () => {
+    expect(pulledAt(10)).toEqual([]);
+  });
+
+  it("names a burst against the pace this market held before it", () => {
+    const [storm] = pulledAt(100);
+    expect(storm).toMatch(/^\d+ quotes pulled in 10s: 3× the usual pace$/);
+  });
+
+  /** The recorded session, a frame every 16 ms. */
+  it("does not call the recorded session's ordinary flow a storm", async () => {
     const rig = openRig();
     rig.venue.capture = gunzipSync(
       readFileSync(fileURLToPath(new URL("../fixtures/btcusd-120s.jsonl.gz", import.meta.url))),
     ).toString("utf8");
-    const detectors = (rig.pipeline as unknown as {
-      detectors: { cancelBaselinePerSec: number; cancelTimes: number[] };
-    }).detectors;
-    if (baselinePerSec !== undefined) detectors.cancelBaselinePerSec = baselinePerSec;
     rig.pipeline.start("replay", 1, "capture.jsonl");
+    const { detectors } = rig.pipeline as unknown as { detectors: { cancelTimes: number[] } };
     const storms = new Set<string>();
-    for (let t = 0; t < 10_000; t += FRAME_MS) {
+    let most = 0;
+    for (let t = 0; t < 60_000; t += FRAME_MS) {
       await rig.idle(FRAME_MS);
       const text = rig.frame().caption?.text;
       if (text?.includes("quotes pulled")) storms.add(text);
+      most = Math.max(most, detectors.cancelTimes.length);
     }
-    return { mode: rig.mode, storms: [...storms], cancels: detectors.cancelTimes.length };
-  }
-
-  it("control: judged against the recording's own pace, its start is no storm", async () => {
-    const seen = await firstSeconds(RECORDED_CANCELS_PER_SEC);
-    expect(seen.mode).toBe("replay");
-    expect(seen.cancels).toBeGreaterThan(120);
-    expect(seen.storms).toEqual([]);
-  });
-
-  // src/detect/detectors.ts:63: the usual pace starts at a fixed 4 cancels a second and adapts slowly, so ordinary flow is called a storm seconds after it starts.
-  it.fails("the first seconds of the recorded session are not called a storm", async () => {
-    expect((await firstSeconds()).storms).toEqual([]);
+    expect(rig.mode).toBe("replay");
+    // Busy enough that only the baseline keeps the caption back.
+    expect(most).toBeGreaterThan(120);
+    expect([...storms]).toEqual([]);
   });
 });
 

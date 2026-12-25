@@ -774,7 +774,8 @@ payoff:
    caption with levels, quantity, and dollar value.
 3. **Replenishment** — refill rate into swept levels; caption when a hole knits
    closed ("refilled in 21s").
-4. **Cancel storm** — cancel-rate spike vs rolling baseline; caption cites the live
+4. **Cancel storm** — cancel-rate spike vs a rolling baseline that opens after 30s of
+   watching, so "the usual pace" is always a measured one; caption cites the live
    cancel-to-trade ratio (routinely ~300:1, a number worth saying out loud).
 5. **Liquidity vacuum** — one side thin beyond threshold; the rarest and most
    startling; celebrated when it occurs. It needs a book that has stood on both
