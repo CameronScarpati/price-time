@@ -16,7 +16,7 @@ import { cornerBuffer, createProgram } from "./context";
  * dim are presentation envelopes on top of instantaneous facts.
  */
 
-const VS = `#version 300 es
+export const VS = `#version 300 es
 layout(location=0) in vec2 aCorner;
 layout(location=1) in float aTick;     // tick modulo 2^24, see protocol.ts
 layout(location=2) in float aCumBefore;

@@ -11,7 +11,7 @@ export interface LayoutParams {
   viewW: number;
   viewH: number;
   centerTick: PriceTick;
-  pxPerTick: PriceTick;
+  pxPerTick: number;
   pxPerSat: number;
   seamX: number;
   layout: 0 | 1; // 0 seam, 1 spine
@@ -39,7 +39,7 @@ export interface LayoutParams {
  * into `LayoutParams.centerTick`, so the shader and the inspector's
  * hit-testing both work from the same snapped standpoint.
  */
-export function snapCenterToDeviceGrid(centerTick: PriceTick, pxPerTick: PriceTick, dpr: number): number {
+export function snapCenterToDeviceGrid(centerTick: PriceTick, pxPerTick: number, dpr: number): number {
   const devicePerTick = pxPerTick * dpr;
   if (!(devicePerTick > 0) || !Number.isFinite(devicePerTick)) return centerTick;
   return Math.round(centerTick * devicePerTick) / devicePerTick;
@@ -67,7 +67,7 @@ export function snapCenterToDeviceGrid(centerTick: PriceTick, pxPerTick: PriceTi
  */
 export function splitCenterForGpu(
   centerTick: PriceTick,
-  pxPerTick: PriceTick,
+  pxPerTick: number,
   centerYPx: number,
 ): { tick: PriceTick; hi: number; lo: number; yPx: number } {
   const tick = Math.round(centerTick);
@@ -90,7 +90,7 @@ export const BAND_PX = [
 
 /** Half a drawn row's height in CSS px, as cells.ts sizes it before snapping
  * to the device grid. */
-export function rowHalfPx(pxPerTick: PriceTick): number {
+export function rowHalfPx(pxPerTick: number): number {
   const rowH = pxPerTick >= 3 ? Math.max(pxPerTick - 1, 2.6) : Math.max(pxPerTick * 0.86, 2);
   return rowH / 2;
 }
@@ -98,7 +98,7 @@ export function rowHalfPx(pxPerTick: PriceTick): number {
 /** The top and bottom edge, in CSS px, of the row cells.ts draws centred at
  * `y`: the height rounded to whole device pixels, then both edges snapped to
  * the device grid, never zero tall. */
-export function drawnRowSpan(y: number, pxPerTick: PriceTick, dpr: number): { top: number; bottom: number } {
+export function drawnRowSpan(y: number, pxPerTick: number, dpr: number): { top: number; bottom: number } {
   const rowH = Math.max(Math.floor(rowHalfPx(pxPerTick) * 2 * dpr + 0.5), 1) / dpr;
   const top = Math.floor((y - rowH * 0.5) * dpr + 0.5) / dpr;
   let bottom = Math.floor((y + rowH * 0.5) * dpr + 0.5) / dpr;
