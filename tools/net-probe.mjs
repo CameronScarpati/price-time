@@ -17,15 +17,31 @@ const result = await page.evaluate(async () => {
     try {
       const ws = new WebSocket("wss://ws.bitstamp.net");
       const t = setTimeout(() => resolve("timeout"), 8000);
-      ws.onopen = () => { clearTimeout(t); ws.close(); resolve("open"); };
-      ws.onerror = () => { clearTimeout(t); resolve("error"); };
-    } catch (e) { resolve("throw: " + e); }
+      ws.onopen = () => {
+        clearTimeout(t);
+        ws.close();
+        resolve("open");
+      };
+      ws.onerror = () => {
+        clearTimeout(t);
+        resolve("error");
+      };
+    } catch (e) {
+      resolve("throw: " + e);
+    }
   });
   try {
-    const res = await fetch("https://www.bitstamp.net/api/v2/order_book/btcusd/?group=1", { cache: "no-store" });
+    const res = await fetch("https://www.bitstamp.net/api/v2/order_book/btcusd/?group=1", {
+      cache: "no-store",
+    });
     out.rest = res.ok ? "ok" : `http ${res.status}`;
-    if (res.ok) { const b = await res.json(); out.bestBid = b.bids[0][0]; }
-  } catch (e) { out.rest = "throw: " + e; }
+    if (res.ok) {
+      const b = await res.json();
+      out.bestBid = b.bids[0][0];
+    }
+  } catch (e) {
+    out.rest = "throw: " + e;
+  }
   return out;
 });
 console.log(result);

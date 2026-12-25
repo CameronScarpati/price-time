@@ -43,7 +43,8 @@ describe("the order of one match on the venue's order stream", () => {
   for (const capture of captures) {
     it(`${capture.name}: created, then the taker's report, then the maker's`, () => {
       const byId = new Map<number, Row[]>();
-      const prints: { buy: number; sell: number; buyAggressor: boolean; amount: string; micro: string }[] = [];
+      const prints: { buy: number; sell: number; buyAggressor: boolean; amount: string; micro: string }[] =
+        [];
       let index = 0;
       for (const record of load(capture.path)) {
         if (record.type !== "msg") continue;
@@ -61,7 +62,9 @@ describe("the order of one match on the venue's order stream", () => {
           const id = Number(m.data.id);
           const rows = byId.get(id) ?? [];
           rows.push({
-            index, event: m.event, id,
+            index,
+            event: m.event,
+            id,
             traded: String(m.data.amount_traded),
             micro: String(m.data.microtimestamp),
           });

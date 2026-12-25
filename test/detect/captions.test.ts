@@ -15,10 +15,21 @@ const FRAME_MS = 16;
 
 describe("cancel-storm caption", () => {
   const quiet: BookGlance = {
-    midTick: 6_394_000, spreadTicks: 2,
-    bidDepthNearSats: 100_000_000, askDepthNearSats: 100_000_000, lastTradeTick: null,
+    midTick: 6_394_000,
+    spreadTicks: 2,
+    bidDepthNearSats: 100_000_000,
+    askDepthNearSats: 100_000_000,
+    lastTradeTick: null,
   };
-  const cancel: EngineEvent = { kind: "canceled", id: 1, side: Side.Bid, tick: 1, sats: 1, aheadSats: 0, seq: 1 };
+  const cancel: EngineEvent = {
+    kind: "canceled",
+    id: 1,
+    side: Side.Bid,
+    tick: 1,
+    sats: 1,
+    aheadSats: 0,
+    seq: 1,
+  };
 
   /** Forty seconds of 10 cancels a second, then twenty at another pace. */
   function pulledAt(thenPerSec: number): string[] {
@@ -70,12 +81,22 @@ describe("sweep caption", () => {
   const START_MS = 1_000;
   const SPAN_MS = 100;
   const book: BookGlance = {
-    midTick: 6_394_000, spreadTicks: 2,
-    bidDepthNearSats: 100_000_000, askDepthNearSats: 100_000_000, lastTradeTick: null,
+    midTick: 6_394_000,
+    spreadTicks: 2,
+    bidDepthNearSats: 100_000_000,
+    askDepthNearSats: 100_000_000,
+    lastTradeTick: null,
   };
   const trade = (tick: number, aggressor: Side): EngineEvent => ({
-    kind: "trade", makerId: tick, takerId: null, aggressor, tick,
-    sats: 10_000_000, makerRemaining: 0, liquidation: false, seq: tick,
+    kind: "trade",
+    makerId: tick,
+    takerId: null,
+    aggressor,
+    tick,
+    sats: 10_000_000,
+    makerRemaining: 0,
+    liquidation: false,
+    seq: tick,
   });
 
   /** Three levels bought over 100 ms. The sweep ends at once if a sell

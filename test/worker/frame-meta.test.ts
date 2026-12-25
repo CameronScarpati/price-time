@@ -33,8 +33,17 @@ describe("frame meta", () => {
       vi.advanceTimersByTime(16);
       const meta = p.fillFrame(buffer);
       expect(Object.keys(meta).sort()).toEqual([
-        "caption", "clock", "degraded", "mode", "narration", "nowSec",
-        "packsPerSec", "seededFromLive", "stats", "tape", "transition",
+        "caption",
+        "clock",
+        "degraded",
+        "mode",
+        "narration",
+        "nowSec",
+        "packsPerSec",
+        "seededFromLive",
+        "stats",
+        "tape",
+        "transition",
       ]);
       traded = meta.tape.length > 0;
     }

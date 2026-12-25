@@ -15,7 +15,11 @@ function place(
 ): { id: number; events: EngineEvent[] } {
   const id = opts.id ?? nextId++;
   const cmd: Command = {
-    kind: "place", id, side, tick, sats,
+    kind: "place",
+    id,
+    side,
+    tick,
+    sats,
     tif: opts.tif ?? "gtc",
     ...(opts.postOnly !== undefined ? { postOnly: opts.postOnly } : {}),
   };
@@ -126,7 +130,8 @@ describe("cancel and cancel-replace", () => {
     const events = engine.apply({ kind: "cancel", id });
     expect(events[0]).toMatchObject({ kind: "canceled", id, sats: 100 });
     expect(engine.apply({ kind: "cancel", id })[0]).toMatchObject({
-      kind: "rejected", reason: "unknown-order",
+      kind: "rejected",
+      reason: "unknown-order",
     });
   });
 
@@ -152,9 +157,7 @@ describe("cancel and cancel-replace", () => {
     const engine = new Engine("internal");
     const { id } = place(engine, Side.Bid, 10000, 100);
     const events = engine.apply({ kind: "replace", id, tick: 10000, sats: 0 });
-    expect(events).toEqual([
-      { kind: "rejected", id, reason: "bad-quantity", seq: expect.any(Number) },
-    ]);
+    expect(events).toEqual([{ kind: "rejected", id, reason: "bad-quantity", seq: expect.any(Number) }]);
     expect(engine.bids.levels.get(10000)!.totalSats).toBe(100);
   });
 });
@@ -163,13 +166,16 @@ describe("validation and authority", () => {
   it("rejects non-integer or non-positive prices and quantities", () => {
     const engine = new Engine("internal");
     expect(place(engine, Side.Bid, 10000.5, 10).events[0]).toMatchObject({
-      kind: "rejected", reason: "bad-price",
+      kind: "rejected",
+      reason: "bad-price",
     });
     expect(place(engine, Side.Bid, NaN, 10).events[0]).toMatchObject({
-      kind: "rejected", reason: "bad-price",
+      kind: "rejected",
+      reason: "bad-price",
     });
     expect(place(engine, Side.Bid, 10000, 0.5).events[0]).toMatchObject({
-      kind: "rejected", reason: "bad-quantity",
+      kind: "rejected",
+      reason: "bad-quantity",
     });
   });
 
@@ -226,10 +232,20 @@ describe("external authority (live mode)", () => {
       orders: [{ id: 7, side: Side.Bid, tick: 10000, sats: 100, micro: 1 }],
     });
     const events = engine.apply({
-      kind: "reduce", id: 7, side: Side.Bid, tick: 10000, sats: 60, tradedSats: 40, micro: 2,
+      kind: "reduce",
+      id: 7,
+      side: Side.Bid,
+      tick: 10000,
+      sats: 60,
+      tradedSats: 40,
+      micro: 2,
     });
     expect(trades(events)[0]).toMatchObject({
-      makerId: 7, sats: 40, makerRemaining: 60, aggressor: Side.Ask, takerId: null,
+      makerId: 7,
+      sats: 40,
+      makerRemaining: 60,
+      aggressor: Side.Ask,
+      takerId: null,
     });
   });
 
@@ -269,7 +285,13 @@ describe("external authority (live mode)", () => {
     expect(removed[0]).toMatchObject({ kind: "anomaly", anomaly: "remove-unknown-order" });
     // A reduce for an unknown order adopts it at the venue's stated remaining.
     const reduced = engine.apply({
-      kind: "reduce", id: 998, side: Side.Bid, tick: 9999, sats: 25, tradedSats: 0, micro: 2,
+      kind: "reduce",
+      id: 998,
+      side: Side.Bid,
+      tick: 9999,
+      sats: 25,
+      tradedSats: 0,
+      micro: 2,
     });
     expect(reduced.some((e) => e.kind === "rested" && e.sats === 25)).toBe(true);
   });
@@ -278,7 +300,13 @@ describe("external authority (live mode)", () => {
     const engine = new Engine("external");
     engine.apply({ kind: "rest", id: 1, side: Side.Bid, tick: 10000, sats: 50, micro: 1 });
     const events = engine.apply({
-      kind: "reduce", id: 1, side: Side.Bid, tick: 10000, sats: 0, tradedSats: 0, micro: 2,
+      kind: "reduce",
+      id: 1,
+      side: Side.Bid,
+      tick: 10000,
+      sats: 0,
+      tradedSats: 0,
+      micro: 2,
     });
     expect(events[0]).toMatchObject({ kind: "canceled", id: 1, sats: 50 });
     expect(engine.bestBid()).toBeUndefined();
@@ -289,7 +317,13 @@ describe("external authority (live mode)", () => {
     engine.apply({ kind: "rest", id: 1, side: Side.Bid, tick: 10000, sats: 50, micro: 1 });
     engine.apply({ kind: "rest", id: 2, side: Side.Bid, tick: 10001, sats: 50, micro: 2 });
     const events = engine.apply({
-      kind: "reduce", id: 1, side: Side.Bid, tick: 10001, sats: 50, tradedSats: 0, micro: 3,
+      kind: "reduce",
+      id: 1,
+      side: Side.Bid,
+      tick: 10001,
+      sats: 50,
+      tradedSats: 0,
+      micro: 3,
     });
     expect(events.map((e) => e.kind)).toEqual(["canceled", "rested"]);
     const level = engine.bids.levels.get(10001)!;
@@ -329,7 +363,13 @@ describe("external authority (live mode)", () => {
     engine.apply({ kind: "rest", id: 9, side: Side.Bid, tick: 10005, sats: 50, micro: 5 });
 
     const takerFirst = engine.apply({
-      kind: "reduce", id: 9, side: Side.Bid, tick: 10001, sats: 20, tradedSats: 30, micro: 5,
+      kind: "reduce",
+      id: 9,
+      side: Side.Bid,
+      tick: 10001,
+      sats: 20,
+      tradedSats: 30,
+      micro: 5,
     });
     // Not a modify: the taker keeps its place at its own limit, and nothing prints.
     expect(takerFirst).toEqual([
@@ -349,7 +389,13 @@ describe("external authority (live mode)", () => {
     expect(engine.bestBid()).toBeUndefined();
 
     const makerLast = engine.apply({
-      kind: "reduce", id: 2, side: Side.Ask, tick: 10002, sats: 10, tradedSats: 20, micro: 5,
+      kind: "reduce",
+      id: 2,
+      side: Side.Ask,
+      tick: 10002,
+      sats: 10,
+      tradedSats: 20,
+      micro: 5,
     });
     expect(trades(makerLast)).toEqual([
       expect.objectContaining({ makerId: 2, tick: 10002, sats: 20, aggressor: Side.Bid, makerRemaining: 10 }),
@@ -365,11 +411,15 @@ describe("external authority (live mode)", () => {
     engine.apply({ kind: "rest", id: 1, side: Side.Ask, tick: 10001, sats: 100, micro: 1 });
     engine.apply({ kind: "rest", id: 9, side: Side.Bid, tick: 10002, sats: 150, micro: 5 });
     const events = engine.apply({
-      kind: "reduce", id: 9, side: Side.Bid, tick: 10001, sats: 40, tradedSats: 100, micro: 5,
+      kind: "reduce",
+      id: 9,
+      side: Side.Bid,
+      tick: 10001,
+      sats: 40,
+      tradedSats: 100,
+      micro: 5,
     });
-    expect(events).toEqual([
-      expect.objectContaining({ kind: "taken", id: 9, sats: 110, remaining: 40 }),
-    ]);
+    expect(events).toEqual([expect.objectContaining({ kind: "taken", id: 9, sats: 110, remaining: 40 })]);
     expect(engine.unexpectedAnomalyCount()).toBe(0);
   });
 
@@ -381,7 +431,13 @@ describe("external authority (live mode)", () => {
     const taker = engine.apply({ kind: "remove", id: 2, tradedSats: 20, micro: 5 });
     expect(taker.map((e) => e.kind)).toEqual(["taken"]);
     const maker = engine.apply({
-      kind: "reduce", id: 1, side: Side.Bid, tick: 10000, sats: 30, tradedSats: 20, micro: 5,
+      kind: "reduce",
+      id: 1,
+      side: Side.Bid,
+      tick: 10000,
+      sats: 30,
+      tradedSats: 20,
+      micro: 5,
     });
     expect(trades(maker)).toEqual([
       expect.objectContaining({ makerId: 1, tick: 10000, sats: 20, aggressor: Side.Ask, makerRemaining: 30 }),

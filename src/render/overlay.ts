@@ -26,7 +26,11 @@ export interface KeepOut {
  * `halfH` is half the text's height, so a word grazing the box's top or
  * bottom edge moves too. */
 export function rightEdgeClear(
-  viewW: number, y: number, halfH: number, margin: number, box: KeepOut | null,
+  viewW: number,
+  y: number,
+  halfH: number,
+  margin: number,
+  box: KeepOut | null,
 ): number {
   if (box !== null && y + halfH >= box.top && y - halfH <= box.bottom) {
     return Math.min(viewW, box.left) - margin;
@@ -151,8 +155,7 @@ export class Overlay {
       ctx.textAlign = "right";
       rx = rightEdgeClear(p.viewW, midY, 8, 8, keepOut);
     }
-    const readout =
-      `${formatDecimal(Math.round((bestBid + bestAsk) / 2), priceDecimals)}  ·  spread ${formatDecimal(spread, priceDecimals)}`;
+    const readout = `${formatDecimal(Math.round((bestBid + bestAsk) / 2), priceDecimals)}  ·  spread ${formatDecimal(spread, priceDecimals)}`;
     ctx.lineWidth = 3;
     ctx.strokeStyle = HALO;
     ctx.strokeText(readout, rx, midY);

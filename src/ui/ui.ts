@@ -59,7 +59,10 @@ export function chromeFadeAlpha(fade: ChromeFade, nowMs: number, fullMs: number)
 }
 
 const el = <K extends keyof HTMLElementTagNameMap>(
-  tag: K, className: string, parent: HTMLElement, text = "",
+  tag: K,
+  className: string,
+  parent: HTMLElement,
+  text = "",
 ): HTMLElementTagNameMap[K] => {
   const node = document.createElement(tag);
   node.className = className;
@@ -127,8 +130,12 @@ export class Ui {
     this.clockChip = el("span", "clock-chip", this.controls, "live");
     this.pauseButton = el("button", "control-button", this.controls, "pause");
     this.pauseButton.addEventListener("click", () => this.togglePause());
-    const explainButton = el("button", "control-button", this.controls,
-      this.narrow.matches ? "what is this?" : "what am I looking at?");
+    const explainButton = el(
+      "button",
+      "control-button",
+      this.controls,
+      this.narrow.matches ? "what is this?" : "what am I looking at?",
+    );
     explainButton.addEventListener("click", () => this.toggleExplainer(true));
     el("span", "credit", this.controls, "a piece by Cameron Scarpati · data: Bitstamp");
 
@@ -211,8 +218,7 @@ export class Ui {
   }
 
   onMeta(meta: FrameMeta): void {
-    const modeKey =
-      meta.mode === "synthetic" && !meta.seededFromLive ? "synthetic-cold" : meta.mode;
+    const modeKey = meta.mode === "synthetic" && !meta.seededFromLive ? "synthetic-cold" : meta.mode;
     if (modeKey !== this.mode) {
       this.mode = modeKey;
       const labels = this.narrow.matches ? MODE_LABEL_SHORT : MODE_LABEL;
@@ -245,7 +251,11 @@ export class Ui {
     const clock = meta.clock;
     this.clockChip.textContent =
       clock.state === "live"
-        ? meta.mode === "replay" ? "replay" : meta.mode === "synthetic" ? "simulated" : "live"
+        ? meta.mode === "replay"
+          ? "replay"
+          : meta.mode === "synthetic"
+            ? "simulated"
+            : "live"
         : clock.state === "paused"
           ? `paused · ${(clock.behindMs / 1000).toFixed(0)}s behind`
           : `catching up ×${clock.speed} · ${(clock.behindMs / 1000).toFixed(0)}s`;
@@ -290,7 +300,9 @@ export class Ui {
     }
     window.addEventListener("focusin", () => this.engage());
     // A resize moves the tape's fit: rebuild it on the next frame.
-    window.addEventListener("resize", () => { this.lastTapeStamp = -1; });
+    window.addEventListener("resize", () => {
+      this.lastTapeStamp = -1;
+    });
   }
 
   /** Words and panels only — travel keys (arrows, PageUp/Down, Home) live
@@ -338,9 +350,15 @@ export class Ui {
     this.watchedId = null;
     const token = ++this.inspectToken;
     this.post({
-      type: "inspect", token, sides: hit.sides, tickAt: hit.tickAt, reachTicks: hit.reachTicks,
-      tickMin: hit.tickMin, tickMax: hit.tickMax,
-      cumSats: Math.round(hit.cumSats), satsSlop: Math.round(hit.satsSlop),
+      type: "inspect",
+      token,
+      sides: hit.sides,
+      tickAt: hit.tickAt,
+      reachTicks: hit.reachTicks,
+      tickMin: hit.tickMin,
+      tickMax: hit.tickMax,
+      cumSats: Math.round(hit.cumSats),
+      satsSlop: Math.round(hit.satsSlop),
     });
     this.inspector.style.left = `${Math.min(clientX + 14, innerWidth - 260)}px`;
     this.inspector.style.top = `${Math.min(clientY + 14, innerHeight - 90)}px`;
@@ -367,12 +385,24 @@ export class Ui {
     const ord = ordinal(result.queuePosition);
     this.inspector.innerHTML = "";
     const side = result.side === Side.Bid ? "bid" : "offer";
-    el("div", "inspector-price", this.inspector,
-      `${formatDecimal(result.sats, 8).replace(/0+$/, "").replace(/\.$/, "")} BTC ${side} @ $${formatDecimal(result.tick, 2)}`);
-    el("div", "", this.inspector,
-      `${ord} of ${result.queueLength} in queue · ${formatDecimal(result.aheadSats, 8).replace(/0+$/, "").replace(/\.$/, "")} BTC ahead`);
-    el("div", "inspector-dim", this.inspector,
-      `waiting ${age}${result.liquidation ? " · forced liquidation" : ""}`);
+    el(
+      "div",
+      "inspector-price",
+      this.inspector,
+      `${formatDecimal(result.sats, 8).replace(/0+$/, "").replace(/\.$/, "")} BTC ${side} @ $${formatDecimal(result.tick, 2)}`,
+    );
+    el(
+      "div",
+      "",
+      this.inspector,
+      `${ord} of ${result.queueLength} in queue · ${formatDecimal(result.aheadSats, 8).replace(/0+$/, "").replace(/\.$/, "")} BTC ahead`,
+    );
+    el(
+      "div",
+      "inspector-dim",
+      this.inspector,
+      `waiting ${age}${result.liquidation ? " · forced liquidation" : ""}`,
+    );
     this.inspector.style.opacity = "1";
   }
 
@@ -389,8 +419,12 @@ export class Ui {
       const t = meta.tape[i];
       const row = el("div", "tape-row", this.tapeList);
       // Side is carried by glyph AND color — never color alone.
-      el("span", t.aggressor === Side.Bid ? "tape-buy" : "tape-sell", row,
-        t.aggressor === Side.Bid ? "▲" : "▼");
+      el(
+        "span",
+        t.aggressor === Side.Bid ? "tape-buy" : "tape-sell",
+        row,
+        t.aggressor === Side.Bid ? "▲" : "▼",
+      );
       el("span", "", row, ` $${formatDecimal(t.tick, 2)} `);
       // Fixed-width on purpose: trailing zeros are exact (sats are integers),
       // and a right-flush mono column must not jog row to row.
@@ -443,50 +477,64 @@ export class Ui {
       el("h2", "", panel, title);
       el("p", "", panel, body);
     };
-    section("What is this?",
+    section(
+      "What is this?",
       "A live financial market, drawn from its raw parts. Every rectangle is one real " +
-      "resting order on the Bitstamp BTC/USD order book, placed by someone, somewhere, " +
-      "right now: buyers below in blue, sellers above in amber. The gap in the middle is " +
-      "the spread: the distance between the highest price anyone will pay and the lowest " +
-      "price anyone will accept. Watch it breathe.");
-    section("The queue is the point",
+        "resting order on the Bitstamp BTC/USD order book, placed by someone, somewhere, " +
+        "right now: buyers below in blue, sellers above in amber. The gap in the middle is " +
+        "the spread: the distance between the highest price anyone will pay and the lowest " +
+        "price anyone will accept. Watch it breathe.",
+    );
+    section(
+      "The queue is the point",
       "At every price, orders wait in line: first to arrive, first to trade. That line is " +
-      "usually invisible: most market data adds the queue up into a single number. Here each " +
-      "order keeps its place: cells near the center line are next to trade, cells at the tail " +
-      "may wait hours. Brightness is age: a new order holds its full color for about a " +
-      "minute, then slowly dims as it waits. " +
-      "Tap any cell to see its position, how much is ahead of it, and how long it has waited.");
-    section("What to watch for",
+        "usually invisible: most market data adds the queue up into a single number. Here each " +
+        "order keeps its place: cells near the center line are next to trade, cells at the tail " +
+        "may wait hours. Brightness is age: a new order holds its full color for about a " +
+        "minute, then slowly dims as it waits. " +
+        "Tap any cell to see its position, how much is ahead of it, and how long it has waited.",
+    );
+    section(
+      "What to watch for",
       "Most quotes are withdrawn, not filled. The constant flicker is quoting machines " +
-      "changing their minds hundreds of times a minute. A trade has no mark of its own: it " +
-      "is the queue at the center line getting shorter, cells vanishing from the front of " +
-      "the line where they were next to trade. A sweep is several prices emptying in a row, " +
-      "one large order eating through them, and afterwards the market simply is somewhere " +
-      "else. Then watch the hole refill: that is liquidity healing. At rest the frame " +
-      "holds still on the book around the price; zoom in and a queue becomes countable, " +
-      "one cell per order; zoom out and the far dim ones are wishes parked miles from the " +
-      "price, some resting for days.");
-    section("Finding your way",
+        "changing their minds hundreds of times a minute. A trade has no mark of its own: it " +
+        "is the queue at the center line getting shorter, cells vanishing from the front of " +
+        "the line where they were next to trade. A sweep is several prices emptying in a row, " +
+        "one large order eating through them, and afterwards the market simply is somewhere " +
+        "else. Then watch the hole refill: that is liquidity healing. At rest the frame " +
+        "holds still on the book around the price; zoom in and a queue becomes countable, " +
+        "one cell per order; zoom out and the far dim ones are wishes parked miles from the " +
+        "price, some resting for days.",
+    );
+    section(
+      "Finding your way",
       "Drag or scroll to wander the price axis. Ctrl+scroll, a pinch, or the " +
-      "+ and - keys zoom all the way from single orders out to the whole book. Once you " +
-      "set a zoom, it holds until you return. Arrow keys travel too: tap to " +
-      "step a few rows, hold to accelerate through the book; PageUp and " +
-      "PageDown leap a screen at a time. Double-tap, double-click, or Home " +
-      "snaps back to the current price, and a “follow the market” button " +
-      "also appears whenever you have wandered off. Space pauses; " +
-      "what you miss while paused replays on the way back, labeled.");
-    section("Is it real?",
+        "+ and - keys zoom all the way from single orders out to the whole book. Once you " +
+        "set a zoom, it holds until you return. Arrow keys travel too: tap to " +
+        "step a few rows, hold to accelerate through the book; PageUp and " +
+        "PageDown leap a screen at a time. Double-tap, double-click, or Home " +
+        "snaps back to the current price, and a “follow the market” button " +
+        "also appears whenever you have wandered off. Space pauses; " +
+        "what you miss while paused replays on the way back, labeled.",
+    );
+    section(
+      "Is it real?",
       "Yes, with one honest caveat. The order flow is Bitstamp's public feed, reconstructed " +
-      "through a matching engine built for this piece, so at rare margins its matches can " +
-      "differ from the venue's own. The label at the bottom always says what you are seeing: " +
-      "live, replay of a recording, or simulated (when the feed drops, synthetic traders " +
-      "seeded from the last real book keep the market breathing until it returns). Nothing " +
-      "on screen is decoration: every mark is caused by an order event.");
+        "through a matching engine built for this piece, so at rare margins its matches can " +
+        "differ from the venue's own. The label at the bottom always says what you are seeing: " +
+        "live, replay of a recording, or simulated (when the feed drops, synthetic traders " +
+        "seeded from the last real book keep the market breathing until it returns). Nothing " +
+        "on screen is decoration: every mark is caused by an order event.",
+    );
     el("h2", "", panel, "Credits");
-    const credits = el("p", "", panel,
+    const credits = el(
+      "p",
+      "",
+      panel,
       "A piece by Cameron Scarpati: a view of the beauty living inside the order " +
-      "book. Market data: Bitstamp (BTC/USD). Engine, reconstruction, and " +
-      "rendering are original work; source at ");
+        "book. Market data: Bitstamp (BTC/USD). Engine, reconstruction, and " +
+        "rendering are original work; source at ",
+    );
     const link = document.createElement("a");
     link.href = "https://github.com/CameronScarpati/price-time";
     link.textContent = "github.com/CameronScarpati/price-time";
@@ -510,6 +558,6 @@ export class Ui {
 
 function ordinal(n: number): string {
   const suffix =
-    n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][Math.min(n % 10, 4)] ?? "th";
+    n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][Math.min(n % 10, 4)] ?? "th");
   return `${n}${suffix}`;
 }

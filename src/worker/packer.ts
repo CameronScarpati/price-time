@@ -174,10 +174,8 @@ export function packFrame(
   f32[Header.InstanceCount] = instances;
   f32[Header.BestBidTick] = bestBid ?? 0;
   f32[Header.BestAskTick] = bestAsk ?? 0;
-  f32[Header.MidTick] =
-    bestBid !== undefined && bestAsk !== undefined ? (bestBid + bestAsk) / 2 : 0;
-  f32[Header.SpreadTicks] =
-    bestBid !== undefined && bestAsk !== undefined ? bestAsk - bestBid : 0;
+  f32[Header.MidTick] = bestBid !== undefined && bestAsk !== undefined ? (bestBid + bestAsk) / 2 : 0;
+  f32[Header.SpreadTicks] = bestBid !== undefined && bestAsk !== undefined ? bestAsk - bestBid : 0;
 
   // Near-mid depth (±0.15% of mid): the input to the vacuum detector and the
   // narrator's "stacked three to one" phrasing.

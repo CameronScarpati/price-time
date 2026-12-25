@@ -38,7 +38,10 @@ function boot(): void {
   const wsUrl = params.get("ws") ?? undefined;
   const restBase = params.get("rest") ?? undefined;
   worker.postMessage({
-    type: "init", mode, seed, replayUrl,
+    type: "init",
+    mode,
+    seed,
+    replayUrl,
     ...(wsUrl !== undefined ? { wsUrl } : {}),
     ...(restBase !== undefined ? { restBase } : {}),
   } satisfies MainToWorker);
@@ -143,25 +146,33 @@ function boot(): void {
   // no other way to move without holding a button down. Ctrl+wheel zooms,
   // and so does a trackpad pinch, which browsers report as a wheel with
   // ctrlKey set; that one must not reach the browser, or it zooms the page.
-  window.addEventListener("wheel", (e) => {
-    if (ui.explainerOpen()) return; // the panel scrolls; the book holds
-    const h = window.visualViewport?.height ?? innerHeight;
-    const px = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * h : e.deltaY;
-    if (e.ctrlKey || e.metaKey) {
-      e.preventDefault();
-      renderer.camera.wheelZoom(px);
-      return;
-    }
-    if (px !== 0) renderer.camera.nudge(-px / renderer.camera.pxPerTick);
-  }, { passive: false });
-  window.addEventListener("touchmove", (e) => {
-    if (e.touches.length === 2) {
-      const [a, b] = [e.touches[0], e.touches[1]];
-      const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-      if (pinchDist > 0) renderer.camera.pinchZoom(d / pinchDist);
-      pinchDist = d;
-    }
-  }, { passive: true });
+  window.addEventListener(
+    "wheel",
+    (e) => {
+      if (ui.explainerOpen()) return; // the panel scrolls; the book holds
+      const h = window.visualViewport?.height ?? innerHeight;
+      const px = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * h : e.deltaY;
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        renderer.camera.wheelZoom(px);
+        return;
+      }
+      if (px !== 0) renderer.camera.nudge(-px / renderer.camera.pxPerTick);
+    },
+    { passive: false },
+  );
+  window.addEventListener(
+    "touchmove",
+    (e) => {
+      if (e.touches.length === 2) {
+        const [a, b] = [e.touches[0], e.touches[1]];
+        const d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+        if (pinchDist > 0) renderer.camera.pinchZoom(d / pinchDist);
+        pinchDist = d;
+      }
+    },
+    { passive: true },
+  );
   window.addEventListener("touchend", () => {
     pinchDist = 0;
   });

@@ -18,11 +18,7 @@ function order(id: number, side: Side, tick: number, micro: number): SeedOrder {
 
 describe("sanitizeSeed examples", () => {
   it("returns a clean book untouched, in order", () => {
-    const seed = [
-      order(1, Side.Bid, 100, 5),
-      order(2, Side.Bid, 99, 6),
-      order(3, Side.Ask, 101, 7),
-    ];
+    const seed = [order(1, Side.Bid, 100, 5), order(2, Side.Bid, 99, 6), order(3, Side.Ask, 101, 7)];
     expect(sanitizeSeed(seed)).toEqual(seed);
   });
 

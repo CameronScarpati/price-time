@@ -64,9 +64,7 @@ describe("unchanged-book frame skip", () => {
     const fresh = new ArrayBuffer(FRAME_BYTES);
     p.fillFrame(fresh);
     expect(new Float32Array(fresh)[Header.InstanceCount]).toBeGreaterThan(0);
-    expect(new Float32Array(fresh)[Header.BookRevision]).toBe(
-      new Float32Array(held)[Header.BookRevision],
-    );
+    expect(new Float32Array(fresh)[Header.BookRevision]).toBe(new Float32Array(held)[Header.BookRevision]);
   });
 
   it("hands the renderer a clock it can subtract restedAtSec from", () => {

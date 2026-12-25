@@ -21,7 +21,10 @@ const HIGH = 4_472_000;
 
 /** Drive follow + update at 60fps for `ms`, the mid set by `midAt`. */
 function drive(
-  cam: Camera, fromMs: number, ms: number, midAt: (t: number) => number,
+  cam: Camera,
+  fromMs: number,
+  ms: number,
+  midAt: (t: number) => number,
   each?: (t: number, mid: number) => void,
 ): number {
   let t = fromMs;

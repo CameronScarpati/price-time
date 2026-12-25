@@ -223,9 +223,7 @@ describe("packFrame content", () => {
     // the touch: the two orders past the cap are the two FARTHEST asks.
     // This book also forces OrderStore.grow() (33k orders > 16384 capacity),
     // so the invariant sweep below doubles as a growth integrity check.
-    const orders: SeedOrder[] = [
-      { id: 1, side: Side.Bid, tick: 999, sats: 5, micro: 1 },
-    ];
+    const orders: SeedOrder[] = [{ id: 1, side: Side.Bid, tick: 999, sats: 5, micro: 1 }];
     for (let i = 0; i <= FRAME_MAX_INSTANCES; i++) {
       orders.push({ id: 1000 + i, side: Side.Ask, tick: 1000 + i, sats: 7, micro: 2 });
     }

@@ -177,15 +177,16 @@ export class BitstampLiveSource implements FlowSource {
     if (this.ws) {
       this.ws.onclose = null;
       this.ws.onmessage = null;
-      try { this.ws.close(); } catch { /* already closing */ }
+      try {
+        this.ws.close();
+      } catch {
+        /* already closing */
+      }
       this.ws = null;
     }
     this.phase = "connecting";
     this.stats.reconnects++;
-    const delay = Math.min(
-      RECONNECT_BACKOFF_BASE_MS * 2 ** this.reconnectAttempts,
-      RECONNECT_BACKOFF_MAX_MS,
-    );
+    const delay = Math.min(RECONNECT_BACKOFF_BASE_MS * 2 ** this.reconnectAttempts, RECONNECT_BACKOFF_MAX_MS);
     this.reconnectAttempts++;
     this.emit({ type: "status", status: { phase: "down", reason } });
     // The listener may have stopped this source on hearing it.
@@ -210,10 +211,9 @@ export class BitstampLiveSource implements FlowSource {
   private async fetchSnapshotAndDrain(generation: number): Promise<void> {
     let snapshot: RawSnapshot;
     try {
-      const res = await fetch(
-        `${this.restBase}/order_book/${this.instrument.pair}/?group=2`,
-        { cache: "no-store" },
-      );
+      const res = await fetch(`${this.restBase}/order_book/${this.instrument.pair}/?group=2`, {
+        cache: "no-store",
+      });
       if (!res.ok) throw new Error(`snapshot HTTP ${res.status}`);
       snapshot = (await res.json()) as RawSnapshot;
     } catch {
@@ -326,10 +326,9 @@ export class BitstampLiveSource implements FlowSource {
     let reference: { bidTick: number; askTick: number };
     let referenceMicro: number;
     try {
-      const res = await fetch(
-        `${this.restBase}/order_book/${this.instrument.pair}/?group=1`,
-        { cache: "no-store" },
-      );
+      const res = await fetch(`${this.restBase}/order_book/${this.instrument.pair}/?group=1`, {
+        cache: "no-store",
+      });
       if (!res.ok) throw new Error(`reference HTTP ${res.status}`);
       const book = (await res.json()) as {
         microtimestamp?: string;

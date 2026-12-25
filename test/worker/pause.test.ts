@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { Side } from "../../src/engine/types";
 import {
-  BEST_ASK, BEST_BID, DEEP_BID, closeRig, openRig, orderMessage, snapshotOf, type VenueOrder,
+  BEST_ASK,
+  BEST_BID,
+  DEEP_BID,
+  closeRig,
+  openRig,
+  orderMessage,
+  snapshotOf,
+  type VenueOrder,
 } from "../harness";
 
 /** Pausing stops the looking, never the market: the paused frame holds, and
@@ -81,7 +88,9 @@ describe("a source that changes behind a paused frame", () => {
       { type: "msg", at: 0, data: orderMessage("order_created", 1, deep, Date.now(), 1) },
       { type: "snapshot", at: 10, data: snapshotOf(new Map([[1, deep]]), Date.now() * 1000 + 10_321) },
       { type: "msg", at: 5_000, data: orderMessage("order_deleted", 1, deep, Date.now() + 5_000, 2) },
-    ].map((record) => JSON.stringify(record)).join("\n");
+    ]
+      .map((record) => JSON.stringify(record))
+      .join("\n");
     rig.pipeline.start("replay", 1, "capture.jsonl");
     rig.pipeline.pause();
     await rig.idle(20_000);
@@ -238,13 +247,17 @@ describe("book checks during a pause", () => {
   }
 
   it("control: without a pause neither check reseeds a correct book", async () => {
-    expect({ guard: await touchMoves(false), watchdog: await crossedForOneMessage(false) })
-      .toEqual({ guard: 0, watchdog: 0 });
+    expect({ guard: await touchMoves(false), watchdog: await crossedForOneMessage(false) }).toEqual({
+      guard: 0,
+      watchdog: 0,
+    });
   });
 
   it("neither check reseeds while paused on a healthy feed", async () => {
-    expect({ guard: await touchMoves(true), watchdog: await crossedForOneMessage(true) })
-      .toEqual({ guard: 0, watchdog: 0 });
+    expect({ guard: await touchMoves(true), watchdog: await crossedForOneMessage(true) }).toEqual({
+      guard: 0,
+      watchdog: 0,
+    });
   });
 });
 

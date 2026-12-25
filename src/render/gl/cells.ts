@@ -256,9 +256,22 @@ export class CellPipeline {
 
     this.uniforms = {};
     for (const name of [
-      "uViewPx", "uCenterTick", "uPxPerTick", "uPxPerSat", "uSeamX",
-      "uLayout", "uMinCellPx", "uMaxCellPx", "uDim", "uReduced",
-      "uCenterYPx", "uDpr", "uBandPx", "uViewHPx", "uNowSec", "uCenterTickHi",
+      "uViewPx",
+      "uCenterTick",
+      "uPxPerTick",
+      "uPxPerSat",
+      "uSeamX",
+      "uLayout",
+      "uMinCellPx",
+      "uMaxCellPx",
+      "uDim",
+      "uReduced",
+      "uCenterYPx",
+      "uDpr",
+      "uBandPx",
+      "uViewHPx",
+      "uNowSec",
+      "uCenterTickHi",
     ]) {
       this.uniforms[name] = gl.getUniformLocation(this.program, name)!;
     }

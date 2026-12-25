@@ -13,7 +13,10 @@ const venueNumbers = {
   create(context) {
     const check = (node, value) => {
       if (value === undefined || WHOLE.test(nameOf(value) ?? "")) return;
-      context.report({ node, message: "Parse a venue decimal string with parseDecimal, never through floating point." });
+      context.report({
+        node,
+        message: "Parse a venue decimal string with parseDecimal, never through floating point.",
+      });
     };
     return {
       CallExpression(node) {

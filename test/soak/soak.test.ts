@@ -109,7 +109,12 @@ describe.runIf(process.env.SOAK === "1")("live reconstruction soak", () => {
           samples.push({
             atSec: Math.round((arrivedMs - t0) / 1000),
             referenceAgeMs: Math.round(arrivedMs - refMicro / 1000),
-            localBid: then.bidTick, localAsk: then.askTick, refBid, refAsk, bidDiff, askDiff,
+            localBid: then.bidTick,
+            localAsk: then.askTick,
+            refBid,
+            refAsk,
+            bidDiff,
+            askDiff,
             withinOneTick: bidDiff <= 1 && askDiff <= 1,
             bidDiffOnArrival: Math.abs((engine.bestBid() ?? 0) - refBid),
             askDiffOnArrival: Math.abs((engine.bestAsk() ?? 0) - refAsk),

@@ -44,7 +44,15 @@ describe("device-grid standpoint", () => {
     // renders at the same height in every frame of the pan.
     const ppt = 7.368861259017553;
     const dpr = 2;
-    const p = { viewW: 1440, viewH: 860, centerTick: 0, pxPerTick: ppt, pxPerSat: 1, seamX: 720, layout: 0 as const };
+    const p = {
+      viewW: 1440,
+      viewH: 860,
+      centerTick: 0,
+      pxPerTick: ppt,
+      pxPerSat: 1,
+      seamX: 720,
+      layout: 0 as const,
+    };
     const phases = (center: number): number[] => {
       p.centerTick = snapCenterToDeviceGrid(center, ppt, dpr);
       return [0, 1, 5, 13, 37].map((k) => {

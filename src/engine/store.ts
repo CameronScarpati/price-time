@@ -65,23 +65,32 @@ export class OrderStore {
 
   private grow(): void {
     const old = {
-      id: this.id, tick: this.tick, sats: this.sats, side: this.side,
-      flags: this.flags, seq: this.seq, micro: this.micro,
-      prev: this.prev, next: this.next,
+      id: this.id,
+      tick: this.tick,
+      sats: this.sats,
+      side: this.side,
+      flags: this.flags,
+      seq: this.seq,
+      micro: this.micro,
+      prev: this.prev,
+      next: this.next,
     };
     const oldCap = this.capacity;
     this.capacity = oldCap * 2;
     this.allocateArrays(this.capacity);
-    this.id.set(old.id); this.tick.set(old.tick); this.sats.set(old.sats);
-    this.side.set(old.side); this.flags.set(old.flags); this.seq.set(old.seq);
-    this.micro.set(old.micro); this.prev.set(old.prev); this.next.set(old.next);
+    this.id.set(old.id);
+    this.tick.set(old.tick);
+    this.sats.set(old.sats);
+    this.side.set(old.side);
+    this.flags.set(old.flags);
+    this.seq.set(old.seq);
+    this.micro.set(old.micro);
+    this.prev.set(old.prev);
+    this.next.set(old.next);
     this.threadFreeList(oldCap);
   }
 
-  alloc(
-    id: OrderId, side: Side, tick: PriceTick, sats: Sats, seq: Seq,
-    micro: Micro, flags = 0,
-  ): number {
+  alloc(id: OrderId, side: Side, tick: PriceTick, sats: Sats, seq: Seq, micro: Micro, flags = 0): number {
     if (this.freeHead === NIL) this.grow();
     const slot = this.freeHead;
     this.freeHead = this.next[slot];

@@ -100,8 +100,11 @@ export class Pipeline {
   private pumpTimer: ReturnType<typeof setInterval> | null = null;
 
   start(
-    configMode: "auto" | SourceKind, seed: number, replayUrl?: string,
-    wsUrl?: string, restBase?: string,
+    configMode: "auto" | SourceKind,
+    seed: number,
+    replayUrl?: string,
+    wsUrl?: string,
+    restBase?: string,
   ): void {
     this.configMode = configMode;
     this.seed = seed;
@@ -289,9 +292,7 @@ export class Pipeline {
         this.seedAtMs = atMs;
         const replayed = this.mode === "replay";
         for (const o of event.cmd.orders) {
-          this.restedAtMs.set(
-            o.id, carried?.get(o.id) ?? (replayed ? atMs : Math.min(o.micro / 1000, atMs)),
-          );
+          this.restedAtMs.set(o.id, carried?.get(o.id) ?? (replayed ? atMs : Math.min(o.micro / 1000, atMs)));
         }
       }
     }
@@ -390,8 +391,11 @@ export class Pipeline {
     // continuing from the last good book so nothing on screen jumps. That
     // book is only reached once everything buffered has been played.
     if (
-      this.configMode === "auto" && this.mode === "live" && !this.holding &&
-      this.liveDownSinceMs !== null && nowMs - this.liveDownSinceMs > LIVE_GRACE_MS
+      this.configMode === "auto" &&
+      this.mode === "live" &&
+      !this.holding &&
+      this.liveDownSinceMs !== null &&
+      nowMs - this.liveDownSinceMs > LIVE_GRACE_MS
     ) {
       const book = this.exportBook();
       this.live?.stop();
@@ -654,8 +658,13 @@ export class Pipeline {
    * so the visible end of a queue can sit a pixel or two past its total).
    */
   inspect(
-    sides: readonly Side[], tickAt: number, reachTicks: number, cumSats: number, satsSlop: number,
-    tickMin = 1, tickMax = Infinity,
+    sides: readonly Side[],
+    tickAt: number,
+    reachTicks: number,
+    cumSats: number,
+    satsSlop: number,
+    tickMin = 1,
+    tickMax = Infinity,
   ): InspectionResult | null {
     const near = Math.round(tickAt);
     // |near - tickAt| <= 0.5, so taking the nearer of each pair first keeps
@@ -687,7 +696,10 @@ export class Pipeline {
         const id = store.id[slot];
         const at = this.restedAtMs.get(id);
         return {
-          id, side, tick, sats,
+          id,
+          side,
+          tick,
+          sats,
           aheadSats: cum,
           queuePosition: position,
           queueLength: level.count,
@@ -718,7 +730,9 @@ export class Pipeline {
       if (s === slot) {
         const at = this.restedAtMs.get(id);
         return {
-          id, side, tick,
+          id,
+          side,
+          tick,
           sats: store.sats[slot],
           aheadSats: cum,
           queuePosition: position,
@@ -792,11 +806,12 @@ export function sanitizeSeed(orders: SeedOrder[]): SeedOrder[] {
       }
     }
     if (bestBid === null || bestAsk === null || bestBid.tick < bestAsk.tick) return kept;
-    const crossing = kept.filter(
-      (o) => (o.side === Side.Bid ? o.tick >= bestAsk!.tick : o.tick <= bestBid!.tick),
+    const crossing = kept.filter((o) =>
+      o.side === Side.Bid ? o.tick >= bestAsk!.tick : o.tick <= bestBid!.tick,
     );
     let drop = crossing[0];
-    for (const o of crossing) if (o.micro > drop.micro || (o.micro === drop.micro && o.id > drop.id)) drop = o;
+    for (const o of crossing)
+      if (o.micro > drop.micro || (o.micro === drop.micro && o.id > drop.id)) drop = o;
     kept.splice(kept.indexOf(drop), 1);
   }
 }

@@ -329,8 +329,13 @@ export class Engine {
       // maker's report of the same fill is the print.
       if (cmd.tradedSats > 0) {
         events.push({
-          kind: "taken", id: cmd.id, side: cmd.side, tick: cmd.tick,
-          sats: cmd.tradedSats, remaining: cmd.sats, seq: this.seq++,
+          kind: "taken",
+          id: cmd.id,
+          side: cmd.side,
+          tick: cmd.tick,
+          sats: cmd.tradedSats,
+          remaining: cmd.sats,
+          seq: this.seq++,
         });
       }
       market.remaining = cmd.sats;
@@ -352,10 +357,7 @@ export class Engine {
       (this.store.side[slot] as Side) === cmd.side &&
       this.isTakerReport(slot, cmd.micro, cmd.tick);
 
-    if (
-      !taker &&
-      ((this.store.side[slot] as Side) !== cmd.side || this.store.tick[slot] !== cmd.tick)
-    ) {
+    if (!taker && ((this.store.side[slot] as Side) !== cmd.side || this.store.tick[slot] !== cmd.tick)) {
       // The venue moved the order (a price modify is a real Bitstamp
       // order_changed) — and a move is a cancel plus a re-add at the back,
       // never a slide. A side change would be stranger still; both relocate,
@@ -367,8 +369,13 @@ export class Engine {
       this.removeResting(slot, events);
       if (cmd.sats > 0) {
         this.enqueueNew(
-          cmd.id, cmd.side, cmd.tick, cmd.sats, cmd.micro,
-          liquidation ? FLAG_LIQUIDATION : 0, events,
+          cmd.id,
+          cmd.side,
+          cmd.tick,
+          cmd.sats,
+          cmd.micro,
+          liquidation ? FLAG_LIQUIDATION : 0,
+          events,
         );
       }
       return;
@@ -404,8 +411,13 @@ export class Engine {
     }
     if (cmd.sats > current) this.countAnomaly("grew-in-place", cmd.id, events);
     events.push({
-      kind: "resized", id: cmd.id, side: cmd.side, tick: this.store.tick[slot],
-      from: current, to: cmd.sats, seq: this.seq++,
+      kind: "resized",
+      id: cmd.id,
+      side: cmd.side,
+      tick: this.store.tick[slot],
+      from: current,
+      to: cmd.sats,
+      seq: this.seq++,
     });
     this.sideBook(cmd.side).resize(this.store, slot, cmd.sats);
   }
@@ -425,13 +437,22 @@ export class Engine {
       const left = Math.max(market.remaining - cmd.tradedSats, 0);
       if (cmd.tradedSats > 0) {
         events.push({
-          kind: "taken", id: cmd.id, side: market.side, tick: market.tick,
-          sats: cmd.tradedSats, remaining: left, seq: this.seq++,
+          kind: "taken",
+          id: cmd.id,
+          side: market.side,
+          tick: market.tick,
+          sats: cmd.tradedSats,
+          remaining: left,
+          seq: this.seq++,
         });
       }
       if (left > 0) {
         events.push({
-          kind: "unfilled", id: cmd.id, side: market.side, sats: left, seq: this.seq++,
+          kind: "unfilled",
+          id: cmd.id,
+          side: market.side,
+          sats: left,
+          seq: this.seq++,
         });
       }
       return;
@@ -483,9 +504,7 @@ export class Engine {
   /** Snapshot/buffer overlap reconciliation for an id we already hold: adopt
    * the venue's price/side/quantity; a same-price resize keeps queue position
    * (this path is protocol overlap, not a venue modify). */
-  private reconcileKnown(
-    slot: number, side: Side, tick: PriceTick, sats: Sats, events: EngineEvent[],
-  ): void {
+  private reconcileKnown(slot: number, side: Side, tick: PriceTick, sats: Sats, events: EngineEvent[]): void {
     if ((this.store.side[slot] as Side) !== side || this.store.tick[slot] !== tick) {
       const id = this.store.id[slot];
       const micro = this.store.micro[slot];
@@ -504,8 +523,13 @@ export class Engine {
   // -------------------------------------------------------------------------
 
   private enqueueNew(
-    id: OrderId, side: Side, tick: PriceTick, sats: Sats, micro: number,
-    flags: number, events: EngineEvent[],
+    id: OrderId,
+    side: Side,
+    tick: PriceTick,
+    sats: Sats,
+    micro: number,
+    flags: number,
+    events: EngineEvent[],
   ): void {
     const slot = this.store.alloc(id, side, tick, sats, this.seq, micro, flags);
     this.sideBook(side).enqueue(this.store, slot);
@@ -520,7 +544,10 @@ export class Engine {
    * disagreement is counted.
    */
   private consumeSlot(
-    slot: number, qty: Sats, aggressor: Side, takerId: OrderId | null,
+    slot: number,
+    qty: Sats,
+    aggressor: Side,
+    takerId: OrderId | null,
     events: EngineEvent[],
   ): void {
     const side = this.store.side[slot] as Side;

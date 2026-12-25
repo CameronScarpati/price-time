@@ -1,6 +1,11 @@
 import {
-  FRAME_BYTES, FRAME_HEADER_FLOATS, FRAME_STRIDE, Header,
-  type FrameMeta, type MainToWorker, type WorkerToMain,
+  FRAME_BYTES,
+  FRAME_HEADER_FLOATS,
+  FRAME_STRIDE,
+  Header,
+  type FrameMeta,
+  type MainToWorker,
+  type WorkerToMain,
 } from "../worker/protocol";
 import { Camera } from "./camera";
 import { CellPipeline } from "./gl/cells";
@@ -137,7 +142,9 @@ export class Renderer {
     private readonly delegate: RendererDelegate,
   ) {
     const gl = canvas.getContext("webgl2", {
-      antialias: false, alpha: false, powerPreference: "high-performance",
+      antialias: false,
+      alpha: false,
+      powerPreference: "high-performance",
     });
     if (gl === null) throw new Error("WebGL2 unavailable");
     this.gl = gl;
@@ -145,8 +152,13 @@ export class Renderer {
     this.postFx = new PostPipeline(gl);
     this.overlay = new Overlay(overlayCanvas);
     this.layoutParams = {
-      viewW: 0, viewH: 0, centerTick: 0, pxPerTick: 8,
-      pxPerSat: this.lengthScale.pxPerSat, seamX: 0, layout: 0,
+      viewW: 0,
+      viewH: 0,
+      centerTick: 0,
+      pxPerTick: 8,
+      pxPerSat: this.lengthScale.pxPerSat,
+      seamX: 0,
+      layout: 0,
     };
 
     worker.addEventListener("message", (e: MessageEvent<WorkerToMain>) => {
@@ -235,7 +247,8 @@ export class Renderer {
     const spreadTicks = f32[Header.SpreadTicks];
     this.camera.follow(mid, f32[Header.SpanHintTicks], spreadTicks, cssH, BIRDS_EYE, nowMs);
     this.camera.setBounds(
-      f32[Header.LoTick] + f32[Header.LoTickLo], f32[Header.HiTick] + f32[Header.HiTickLo],
+      f32[Header.LoTick] + f32[Header.LoTickLo],
+      f32[Header.HiTick] + f32[Header.HiTickLo],
     );
     this.camera.update(dtMs, nowMs, reduced);
 
@@ -282,9 +295,20 @@ export class Renderer {
     }
     const alpha = this.delegate.chromeAlpha();
     const same = this.sameAsDrawn(
-      revision, f32[Header.InstanceCount],
-      p.centerTick, p.pxPerTick, p.pxPerSat, p.seamX, p.layout, p.centerYFrac ?? 0.5,
-      p.viewW, p.viewH, this.dpr, dim, reduced ? 1 : 0, alpha,
+      revision,
+      f32[Header.InstanceCount],
+      p.centerTick,
+      p.pxPerTick,
+      p.pxPerSat,
+      p.seamX,
+      p.layout,
+      p.centerYFrac ?? 0.5,
+      p.viewW,
+      p.viewH,
+      this.dpr,
+      dim,
+      reduced ? 1 : 0,
+      alpha,
     );
     // The one thing NOT in that list is the clock, which advances every
     // frame: age drives brightness, so a skipped frame is a frame whose
@@ -303,17 +327,29 @@ export class Renderer {
     const fresh = this.uploadedRevision !== revision;
     this.uploadedRevision = revision;
     this.drawBackdrop();
-    this.cells.draw(f32, f32[Header.InstanceCount], {
-      viewW: cssW, viewH: cssH,
-      centerTick: p.centerTick, pxPerTick: p.pxPerTick, pxPerSat: p.pxPerSat,
-      seamX: p.seamX, layout: p.layout, minCellPx: 1.5, maxCellPx: cssW * 1.25, dim,
-      reduced,
-      centerYPx: cssH * (p.centerYFrac ?? 0.5),
-      dpr: this.dpr,
-      nowSec: frame.meta.nowSec,
-      bandTopPx: BAND_PX[p.layout].top,
-      bandBottomPx: BAND_PX[p.layout].bottom,
-    }, fresh);
+    this.cells.draw(
+      f32,
+      f32[Header.InstanceCount],
+      {
+        viewW: cssW,
+        viewH: cssH,
+        centerTick: p.centerTick,
+        pxPerTick: p.pxPerTick,
+        pxPerSat: p.pxPerSat,
+        seamX: p.seamX,
+        layout: p.layout,
+        minCellPx: 1.5,
+        maxCellPx: cssW * 1.25,
+        dim,
+        reduced,
+        centerYPx: cssH * (p.centerYFrac ?? 0.5),
+        dpr: this.dpr,
+        nowSec: frame.meta.nowSec,
+        bandTopPx: BAND_PX[p.layout].top,
+        bandBottomPx: BAND_PX[p.layout].bottom,
+      },
+      fresh,
+    );
 
     this.overlay.draw(p, this.bestBid, this.bestAsk, 2, this.delegate.chromeAlpha(), this.delegate.tapeBox());
   }
@@ -325,8 +361,11 @@ export class Renderer {
   private drawBackdrop(): void {
     const isSpine = this.layoutParams.viewW / this.layoutParams.viewH < 0.8;
     this.postFx.backdrop(
-      this.layoutParams.viewW, this.layoutParams.viewH,
-      isSpine ? 0.28 : 0.3, isSpine ? 0.85 : 1, isSpine ? 1.2 : 1,
+      this.layoutParams.viewW,
+      this.layoutParams.viewH,
+      isSpine ? 0.28 : 0.3,
+      isSpine ? 0.85 : 1,
+      isSpine ? 1.2 : 1,
     );
   }
 
@@ -375,7 +414,9 @@ export class Renderer {
     const sorted = [...this.frameTimesMs].sort((a, b) => a - b);
     const at = (q: number) => sorted[Math.min(Math.floor(q * sorted.length), sorted.length - 1)] ?? 0;
     return {
-      p50: at(0.5), p95: at(0.95), p99: at(0.99),
+      p50: at(0.5),
+      p95: at(0.95),
+      p99: at(0.99),
       over16_7: this.frameTimesMs.filter((t) => t > 16.7).length,
     };
   }

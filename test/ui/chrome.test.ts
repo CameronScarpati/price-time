@@ -4,7 +4,11 @@ import { CHROME_FADE_MS, chromeFadeAlpha, Ui } from "../../src/ui/ui";
 import { Side } from "../../src/engine/types";
 import type { Renderer } from "../../src/render/renderer";
 import type {
-  FrameMeta, InspectionResult, MainToWorker, TapeRow, WorkerToMain,
+  FrameMeta,
+  InspectionResult,
+  MainToWorker,
+  TapeRow,
+  WorkerToMain,
 } from "../../src/worker/protocol";
 
 /**
@@ -331,8 +335,13 @@ describe("Ui inspector", () => {
     const renderer = {
       camera: { detached: false },
       layoutParams: {
-        centerTick: 1000, pxPerTick: 8, viewH: 800, centerYFrac: 0.5,
-        seamX: 400, layout: 0, pxPerSat: 1,
+        centerTick: 1000,
+        pxPerTick: 8,
+        viewH: 800,
+        centerYFrac: 0.5,
+        seamX: 400,
+        layout: 0,
+        pxPerSat: 1,
       },
       bestBid: 999,
       bestAsk: 1001,
@@ -354,8 +363,15 @@ describe("Ui inspector", () => {
   }
 
   const order = (id: number, side: Side, tick: number): InspectionResult => ({
-    id, side, tick, sats: 1e8, aheadSats: 0,
-    queuePosition: 1, queueLength: 1, ageSec: 2, liquidation: false,
+    id,
+    side,
+    tick,
+    sats: 1e8,
+    aheadSats: 0,
+    queuePosition: 1,
+    queueLength: 1,
+    ageSec: 2,
+    liquidation: false,
   });
 
   it("describes the order under the pointer when a re-check lands mid-ask", () => {
@@ -400,7 +416,10 @@ describe("stylesheet stillness", () => {
 
 describe("Ui tape", () => {
   const prints: TapeRow[] = Array.from({ length: 24 }, (_, i) => ({
-    tick: 6_400_000 + i, sats: 1_000_000, aggressor: i % 2 === 0 ? Side.Bid : Side.Ask, atMs: 1000 + i,
+    tick: 6_400_000 + i,
+    sats: 1_000_000,
+    aggressor: i % 2 === 0 ? Side.Bid : Side.Ask,
+    atMs: 1000 + i,
   }));
 
   it("keeps only the rows that end inside the clip, to the fraction of a pixel", () => {

@@ -53,4 +53,6 @@ wss.on("connection", (client) => {
 });
 wss.on("error", (err) => console.error("wss error:", err.message));
 
-http.listen(PORT, () => console.log(`relay: ws://localhost:${PORT} and http://localhost:${PORT}/api/... → bitstamp`));
+http.listen(PORT, () =>
+  console.log(`relay: ws://localhost:${PORT} and http://localhost:${PORT}/api/... → bitstamp`),
+);

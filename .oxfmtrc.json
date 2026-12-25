@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 110,
+  "ignorePatterns": [
+    "dist",
+    "docs",
+    "public",
+    "package.json",
+    "pnpm-lock.yaml",
+    ".claude",
+    "*.md",
+    "*.html",
+    "*.css",
+    "*.toml",
+    "*.yml"
+  ]
+}

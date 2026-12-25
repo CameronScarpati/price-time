@@ -35,9 +35,7 @@ export function checkInvariants(engine: Engine): string[] {
     violations.push(`store holds ${engine.store.size} orders but book links ${onBook}`);
   }
   if (engine.store.idToSlot.size !== engine.store.size) {
-    violations.push(
-      `id index has ${engine.store.idToSlot.size} entries for ${engine.store.size} orders`,
-    );
+    violations.push(`id index has ${engine.store.idToSlot.size} entries for ${engine.store.size} orders`);
   }
   return violations;
 }

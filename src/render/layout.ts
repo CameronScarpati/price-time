@@ -39,9 +39,7 @@ export interface LayoutParams {
  * into `LayoutParams.centerTick`, so the shader and the inspector's
  * hit-testing both work from the same snapped standpoint.
  */
-export function snapCenterToDeviceGrid(
-  centerTick: number, pxPerTick: number, dpr: number,
-): number {
+export function snapCenterToDeviceGrid(centerTick: number, pxPerTick: number, dpr: number): number {
   const devicePerTick = pxPerTick * dpr;
   if (!(devicePerTick > 0) || !Number.isFinite(devicePerTick)) return centerTick;
   return Math.round(centerTick * devicePerTick) / devicePerTick;
@@ -68,7 +66,9 @@ export function snapCenterToDeviceGrid(
  * rearranged, so hit-testing (which stays float64) agrees.
  */
 export function splitCenterForGpu(
-  centerTick: number, pxPerTick: number, centerYPx: number,
+  centerTick: number,
+  pxPerTick: number,
+  centerYPx: number,
 ): { tick: number; hi: number; lo: number; yPx: number } {
   const tick = Math.round(centerTick);
   const hi = Math.floor(tick / TICK_SPLIT);
@@ -139,7 +139,11 @@ export interface HitProbe {
 }
 
 export function hitTest(
-  x: number, y: number, p: LayoutParams, bestBid: number, bestAsk: number,
+  x: number,
+  y: number,
+  p: LayoutParams,
+  bestBid: number,
+  bestAsk: number,
   slopPx: number = HIT_SLOP_PX.mouse,
 ): HitProbe | null {
   const bandTop = p.viewH - BAND_PX[p.layout].bottom;
@@ -166,8 +170,13 @@ export function hitTest(
     if (side === Side.Bid && tickAt - reachTicks > bestBid) return null;
     if (side === Side.Ask && tickAt + reachTicks < bestAsk) return null;
     return {
-      sides: [side], tickAt, reachTicks, tickMin, tickMax,
-      cumSats: Math.abs(x - p.seamX) / p.pxPerSat, satsSlop,
+      sides: [side],
+      tickAt,
+      reachTicks,
+      tickMin,
+      tickMax,
+      cumSats: Math.abs(x - p.seamX) / p.pxPerSat,
+      satsSlop,
     };
   }
   if (x < p.seamX - slopPx) return null;
@@ -178,8 +187,13 @@ export function hitTest(
   if (tickAt + reachTicks >= bestAsk) sides.push(Side.Ask);
   if (sides.length === 0) return null;
   return {
-    sides, tickAt, reachTicks, tickMin, tickMax,
-    cumSats: Math.max(x - p.seamX, 0) / p.pxPerSat, satsSlop,
+    sides,
+    tickAt,
+    reachTicks,
+    tickMin,
+    tickMax,
+    cumSats: Math.max(x - p.seamX, 0) / p.pxPerSat,
+    satsSlop,
   };
 }
 
@@ -191,7 +205,9 @@ export function hitTest(
  * first pixel centre is above `bandTop`, where the band's alpha reaches 0.
  */
 function visibleTicks(
-  p: LayoutParams, bandTop: number, centerY: number,
+  p: LayoutParams,
+  bandTop: number,
+  centerY: number,
 ): { tickMin: number; tickMax: number } {
   const dpr = p.dpr ?? 1;
   const ppt = p.pxPerTick;

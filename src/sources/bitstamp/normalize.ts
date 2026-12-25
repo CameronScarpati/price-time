@@ -34,14 +34,21 @@ export function normalizeOrderMessage(msg: RawOrderMessage, instrument: Instrume
   switch (msg.event) {
     case "order_created":
       return {
-        kind: "rest", id: d.id, side, micro,
+        kind: "rest",
+        id: d.id,
+        side,
+        micro,
         tick: parseDecimal(d.price_str, instrument.priceDecimals),
         sats: parseDecimal(d.amount_str, instrument.amountDecimals),
         ...(d.is_liquidation ? { liquidation: true } : {}),
       };
     case "order_changed":
       return {
-        kind: "reduce", id: d.id, side, tradedSats, micro,
+        kind: "reduce",
+        id: d.id,
+        side,
+        tradedSats,
+        micro,
         tick: parseDecimal(d.price_str, instrument.priceDecimals),
         sats: parseDecimal(d.amount_str, instrument.amountDecimals),
       };
@@ -73,7 +80,8 @@ export function normalizeSnapshot(snapshot: RawSnapshot, instrument: Instrument)
   const orders: SeedOrder[] = [];
   for (const [price, amount, id] of snapshot.bids) {
     orders.push({
-      id: Number(id), side: Side.Bid,
+      id: Number(id),
+      side: Side.Bid,
       tick: parseDecimal(price, instrument.priceDecimals),
       sats: parseDecimal(amount, instrument.amountDecimals),
       micro,
@@ -81,7 +89,8 @@ export function normalizeSnapshot(snapshot: RawSnapshot, instrument: Instrument)
   }
   for (const [price, amount, id] of snapshot.asks) {
     orders.push({
-      id: Number(id), side: Side.Ask,
+      id: Number(id),
+      side: Side.Ask,
       tick: parseDecimal(price, instrument.priceDecimals),
       sats: parseDecimal(amount, instrument.amountDecimals),
       micro,

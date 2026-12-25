@@ -3,7 +3,11 @@ import { Engine } from "../../src/engine/engine";
 import { Side, type SeedOrder } from "../../src/engine/types";
 import { packFrame } from "../../src/worker/packer";
 import {
-  FRAME_BYTES, FRAME_HEADER_FLOATS, FRAME_MAX_INSTANCES, FRAME_STRIDE, TICK_SPLIT,
+  FRAME_BYTES,
+  FRAME_HEADER_FLOATS,
+  FRAME_MAX_INSTANCES,
+  FRAME_STRIDE,
+  TICK_SPLIT,
 } from "../../src/worker/protocol";
 import { DEEP_BID, closeRig, openRig } from "../harness";
 

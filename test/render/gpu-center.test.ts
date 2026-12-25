@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  snapCenterToDeviceGrid, splitCenterForGpu, tickToY, yToTick,
-} from "../../src/render/layout";
+import { snapCenterToDeviceGrid, splitCenterForGpu, tickToY, yToTick } from "../../src/render/layout";
 import { TICK_SPLIT } from "../../src/worker/protocol";
 
 /**
@@ -44,7 +42,13 @@ function* pan(base: number, ppt: number, dpr: number): Generator<number> {
 }
 
 const params = (centerTick: number, ppt: number) => ({
-  viewW: 1440, viewH: VIEW_H, centerTick, pxPerTick: ppt, pxPerSat: 1, seamX: 720, layout: 0 as const,
+  viewW: 1440,
+  viewH: VIEW_H,
+  centerTick,
+  pxPerTick: ppt,
+  pxPerSat: 1,
+  seamX: 720,
+  layout: 0 as const,
 });
 
 describe("float32 standpoint split", () => {
@@ -68,7 +72,10 @@ describe("float32 standpoint split", () => {
           const tick = base + k;
           const want = tickToY(tick, p);
           worstSplit = Math.max(worstSplit, Math.abs(shaderY(tick, center, ppt, VIEW_H / 2) - want));
-          worstUnsplit = Math.max(worstUnsplit, Math.abs(unsplitShaderY(tick, center, ppt, VIEW_H / 2) - want));
+          worstUnsplit = Math.max(
+            worstUnsplit,
+            Math.abs(unsplitShaderY(tick, center, ppt, VIEW_H / 2) - want),
+          );
         }
       }
       expect(worstSplit).toBeLessThan(1e-3);
@@ -123,7 +130,9 @@ describe("integer tick split at far prices", () => {
   }
 
   it("sends a centre as two whole float32 halves of the whole tick", () => {
-    for (const center of [6_393_899.4, 16_777_217.3, 100_000_065.6, 2_100_000_000.2, 48_398_000_128.7, -3.4]) {
+    for (const center of [
+      6_393_899.4, 16_777_217.3, 100_000_065.6, 2_100_000_000.2, 48_398_000_128.7, -3.4,
+    ]) {
       const c = splitCenterForGpu(center, 1.1, VIEW_H / 2);
       expect(f(c.hi)).toBe(c.hi);
       expect(f(c.lo)).toBe(c.lo);

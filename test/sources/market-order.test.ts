@@ -43,13 +43,23 @@ function message(
     event,
     channel: "live_orders_btcusd",
     data: {
-      id, id_str: String(id), order_type: orderType, order_subtype: 1,
-      datetime: "1786402489", microtimestamp: MICRO,
-      amount: Number(amount), amount_str: amount, amount_traded: traded,
-      amount_at_create: "3.63829525", price: Number(price), price_str: price,
+      id,
+      id_str: String(id),
+      order_type: orderType,
+      order_subtype: 1,
+      datetime: "1786402489",
+      microtimestamp: MICRO,
+      amount: Number(amount),
+      amount_str: amount,
+      amount_traded: traded,
+      amount_at_create: "3.63829525",
+      price: Number(price),
+      price_str: price,
       is_liquidation: false,
     },
-    event_id: "b", pre_event_id: "a", order_source: "orderbook",
+    event_id: "b",
+    pre_event_id: "a",
+    order_source: "orderbook",
   };
 }
 
@@ -86,7 +96,14 @@ describe("a venue market order through the external engine", () => {
       normalizeOrderMessage(message("order_changed", "63939.00", "3.50071525", "0.13758000"), BTCUSD),
     );
     expect(first).toMatchObject([
-      { kind: "taken", id: MARKET_ID, side: Side.Bid, tick: 6393900, sats: 13_758_000, remaining: 350_071_525 },
+      {
+        kind: "taken",
+        id: MARKET_ID,
+        side: Side.Bid,
+        tick: 6393900,
+        sats: 13_758_000,
+        remaining: 350_071_525,
+      },
     ]);
     // Nothing was adopted into the book: the best bid is still the seeded one.
     expect(engine.store.slotOf(MARKET_ID)).toBe(NIL);
@@ -196,7 +213,9 @@ describe("a venue market order through the external engine", () => {
       ]) {
         all.push(...engine.apply(normalizeOrderMessage(m, BTCUSD)));
       }
-      expect(all).toMatchObject([{ kind: "taken", id: SELL, side: Side.Ask, sats: 25_000_000, remaining: 0 }]);
+      expect(all).toMatchObject([
+        { kind: "taken", id: SELL, side: Side.Ask, sats: 25_000_000, remaining: 0 },
+      ]);
       expect(engine.anomalies.size).toBe(0);
     });
 
@@ -227,7 +246,14 @@ describe("a venue market order through the external engine", () => {
   it("the next arrival ends a market order's step", () => {
     const engine = seededEngine();
     engine.apply(normalizeOrderMessage(message("order_created", "999999999.00", "0", "0"), BTCUSD));
-    engine.apply({ kind: "rest", id: 9, side: Side.Bid, tick: 6393700, sats: 1_000, micro: Number(MICRO) + 1000 });
+    engine.apply({
+      kind: "rest",
+      id: 9,
+      side: Side.Bid,
+      tick: 6393700,
+      sats: 1_000,
+      micro: Number(MICRO) + 1000,
+    });
     // A report for the old id is now a report about an order we do not hold.
     const late = engine.apply(
       normalizeOrderMessage(message("order_changed", "63939.00", "3.50071525", "0.13758000"), BTCUSD),
@@ -238,7 +264,12 @@ describe("a venue market order through the external engine", () => {
   it("an announcement with a quantity that is not a quantity is still counted", () => {
     const engine = seededEngine();
     const events = engine.apply({
-      kind: "rest", id: 9, side: Side.Bid, tick: 6393700, sats: -5, micro: 5,
+      kind: "rest",
+      id: 9,
+      side: Side.Bid,
+      tick: 6393700,
+      sats: -5,
+      micro: 5,
     });
     expect(kinds(events)).toEqual(["invalid-external-value"]);
   });

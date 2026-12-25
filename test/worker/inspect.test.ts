@@ -102,8 +102,14 @@ describe("inspector probe (worker)", () => {
 
 describe("inspector probe (layout)", () => {
   const seam: LayoutParams = {
-    viewW: 1440, viewH: 860, centerTick: 1000, pxPerTick: 1.1, pxPerSat: 1e-5,
-    seamX: 720, layout: 0, centerYFrac: 0.5,
+    viewW: 1440,
+    viewH: 860,
+    centerTick: 1000,
+    pxPerTick: 1.1,
+    pxPerSat: 1e-5,
+    seamX: 720,
+    layout: 0,
+    centerYFrac: 0.5,
   };
 
   it("sizes the reach and the queue slop from the pixel slop", () => {

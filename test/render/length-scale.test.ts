@@ -37,7 +37,7 @@ describe("length scale: one commit per book", () => {
     const ls = committed(2e-6);
     for (let i = 0; i < 10_000; i++) {
       // The median wanders from a third to three times the committed value.
-      ls.offer(2e-6 * (0.33 + 2.67 * ((i * 7919) % 1000) / 1000), 500, true, SEAM, 1440);
+      ls.offer(2e-6 * (0.33 + (2.67 * ((i * 7919) % 1000)) / 1000), 500, true, SEAM, 1440);
       expect(ls.pxPerSat).toBe(2e-6);
     }
   });

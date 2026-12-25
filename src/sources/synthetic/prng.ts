@@ -30,8 +30,7 @@ export class Prng {
 
   /** Log-normal-ish positive draw around `median` with heavy right tail. */
   size(median: number, spread = 1): number {
-    const gaussian =
-      Math.sqrt(-2 * Math.log(1 - this.next())) * Math.cos(2 * Math.PI * this.next());
+    const gaussian = Math.sqrt(-2 * Math.log(1 - this.next())) * Math.cos(2 * Math.PI * this.next());
     return Math.max(1, Math.round(median * Math.exp(spread * gaussian)));
   }
 

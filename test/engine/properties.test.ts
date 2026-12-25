@@ -17,28 +17,44 @@ import { Side, type Command, type EngineEvent } from "../../src/engine/types";
 // ---------------------------------------------------------------------------
 
 type Op =
-  | { t: "place"; side: 0 | 1; tickOff: number | null; sats: number; tif: "gtc" | "ioc" | "fok"; postOnly: boolean }
+  | {
+      t: "place";
+      side: 0 | 1;
+      tickOff: number | null;
+      sats: number;
+      tif: "gtc" | "ioc" | "fok";
+      postOnly: boolean;
+    }
   | { t: "cancel"; ref: number }
   | { t: "replace"; ref: number; tickOff: number; sats: number };
 
 const BASE_TICK = 10000;
 
 const arbOp: fc.Arbitrary<Op> = fc.oneof(
-  { weight: 6, arbitrary: fc.record({
+  {
+    weight: 6,
+    arbitrary: fc.record({
       t: fc.constant("place" as const),
       side: fc.constantFrom<0 | 1>(0, 1),
-      tickOff: fc.oneof({ weight: 9, arbitrary: fc.integer({ min: 0, max: 30 }) }, { weight: 1, arbitrary: fc.constant(null) }),
+      tickOff: fc.oneof(
+        { weight: 9, arbitrary: fc.integer({ min: 0, max: 30 }) },
+        { weight: 1, arbitrary: fc.constant(null) },
+      ),
       sats: fc.integer({ min: 1, max: 500 }),
       tif: fc.constantFrom("gtc" as const, "ioc" as const, "fok" as const),
       postOnly: fc.boolean(),
-    }) },
+    }),
+  },
   { weight: 2, arbitrary: fc.record({ t: fc.constant("cancel" as const), ref: fc.nat() }) },
-  { weight: 1, arbitrary: fc.record({
+  {
+    weight: 1,
+    arbitrary: fc.record({
       t: fc.constant("replace" as const),
       ref: fc.nat(),
       tickOff: fc.integer({ min: 0, max: 30 }),
       sats: fc.integer({ min: 1, max: 500 }),
-    }) },
+    }),
+  },
 );
 
 /** Turn abstract ops into concrete commands, resolving refs to placed ids. */
@@ -51,9 +67,13 @@ function toCommands(ops: Op[]): Command[] {
       const id = nextId++;
       ids.push(id);
       commands.push({
-        kind: "place", id, side: op.side as Side,
+        kind: "place",
+        id,
+        side: op.side as Side,
         tick: op.tickOff === null ? null : BASE_TICK + op.tickOff,
-        sats: op.sats, tif: op.tif, postOnly: op.postOnly,
+        sats: op.sats,
+        tif: op.tif,
+        postOnly: op.postOnly,
       });
     } else if (ids.length > 0) {
       const id = ids[op.ref % ids.length];
@@ -88,8 +108,7 @@ describe("engine invariants under arbitrary command sequences", () => {
         const engine = new Engine("internal");
         const placed = new Map<number, number>();
         const accounted = new Map<number, number>();
-        const bump = (id: number, sats: number) =>
-          accounted.set(id, (accounted.get(id) ?? 0) + sats);
+        const bump = (id: number, sats: number) => accounted.set(id, (accounted.get(id) ?? 0) + sats);
 
         for (const cmd of toCommands(ops)) {
           if (cmd.kind === "place" && !placed.has(cmd.id)) placed.set(cmd.id, cmd.sats);
@@ -235,21 +254,38 @@ const arbReportId = fc.oneof(
 );
 
 const arbLiveOp: fc.Arbitrary<LiveOp> = fc.oneof(
-  { weight: 4, arbitrary: fc.record({
-      t: fc.constant("rest" as const), id: fc.integer({ min: 1, max: 40 }),
-      side: fc.constantFrom<0 | 1>(0, 1), tickOff: fc.integer({ min: 0, max: 20 }),
-      sats: fc.integer({ min: 1, max: 500 }), hold: fc.boolean(),
-    }) },
-  { weight: 3, arbitrary: fc.record({
-      t: fc.constant("reduce" as const), id: arbReportId,
-      side: fc.constantFrom<0 | 1>(0, 1), tickOff: fc.integer({ min: 0, max: 20 }),
-      sats: fc.integer({ min: 0, max: 500 }), traded: fc.integer({ min: 0, max: 500 }),
+  {
+    weight: 4,
+    arbitrary: fc.record({
+      t: fc.constant("rest" as const),
+      id: fc.integer({ min: 1, max: 40 }),
+      side: fc.constantFrom<0 | 1>(0, 1),
+      tickOff: fc.integer({ min: 0, max: 20 }),
+      sats: fc.integer({ min: 1, max: 500 }),
       hold: fc.boolean(),
-    }) },
-  { weight: 3, arbitrary: fc.record({
-      t: fc.constant("remove" as const), id: arbReportId,
-      traded: fc.integer({ min: 0, max: 500 }), hold: fc.boolean(),
-    }) },
+    }),
+  },
+  {
+    weight: 3,
+    arbitrary: fc.record({
+      t: fc.constant("reduce" as const),
+      id: arbReportId,
+      side: fc.constantFrom<0 | 1>(0, 1),
+      tickOff: fc.integer({ min: 0, max: 20 }),
+      sats: fc.integer({ min: 0, max: 500 }),
+      traded: fc.integer({ min: 0, max: 500 }),
+      hold: fc.boolean(),
+    }),
+  },
+  {
+    weight: 3,
+    arbitrary: fc.record({
+      t: fc.constant("remove" as const),
+      id: arbReportId,
+      traded: fc.integer({ min: 0, max: 500 }),
+      hold: fc.boolean(),
+    }),
+  },
 );
 
 describe("external authority under arbitrary venue streams", () => {
@@ -267,8 +303,13 @@ describe("external authority under arbitrary venue streams", () => {
             engine.apply({ kind: "rest", id: op.id, side: op.side as Side, tick, sats: op.sats, micro });
           } else if (op.t === "reduce") {
             engine.apply({
-              kind: "reduce", id: op.id || lastRest, side: op.side as Side, tick,
-              sats: op.sats, tradedSats: op.traded, micro,
+              kind: "reduce",
+              id: op.id || lastRest,
+              side: op.side as Side,
+              tick,
+              sats: op.sats,
+              tradedSats: op.traded,
+              micro,
             });
           } else {
             engine.apply({ kind: "remove", id: op.id || lastRest, tradedSats: op.traded, micro });

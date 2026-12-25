@@ -108,14 +108,7 @@ export interface RemoveCmd {
   micro: Micro;
 }
 
-export type Command =
-  | PlaceCmd
-  | CancelCmd
-  | ReplaceCmd
-  | SeedCmd
-  | RestCmd
-  | ReduceCmd
-  | RemoveCmd;
+export type Command = PlaceCmd | CancelCmd | ReplaceCmd | SeedCmd | RestCmd | ReduceCmd | RemoveCmd;
 
 // ---------------------------------------------------------------------------
 // Events — everything downstream (renderer, detectors, tests) sees only these.

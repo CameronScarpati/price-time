@@ -122,7 +122,9 @@ export class Camera {
   }
 
   follow(
-    midTick: number, halfSpanTicks: number, spreadTicks: number,
+    midTick: number,
+    halfSpanTicks: number,
+    spreadTicks: number,
     viewH: number,
     profile: { frac: number; minPpt: number; maxPpt: number },
     nowMs?: number,
@@ -309,8 +311,10 @@ export class Camera {
         if (moveScale) this.pxPerTick = this.transitionToPpt;
       } else {
         const e = t * t * t * (t * (6 * t - 15) + 10);
-        this.centerTick = this.transitionFromCenter + (this.transitionToCenter - this.transitionFromCenter) * e;
-        if (moveScale) this.pxPerTick = this.transitionFromPpt + (this.transitionToPpt - this.transitionFromPpt) * e;
+        this.centerTick =
+          this.transitionFromCenter + (this.transitionToCenter - this.transitionFromCenter) * e;
+        if (moveScale)
+          this.pxPerTick = this.transitionFromPpt + (this.transitionToPpt - this.transitionFromPpt) * e;
       }
       if (moveScale) return;
     }

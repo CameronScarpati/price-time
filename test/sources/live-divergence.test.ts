@@ -41,13 +41,23 @@ function created(id: number, micro: number, price: string): string {
     event: "order_created",
     channel: "live_orders_btcusd",
     data: {
-      id, id_str: String(id), order_type: 1, order_subtype: 5,
-      datetime: String(Math.floor(micro / 1e6)), microtimestamp: String(micro),
-      amount: 0.1, amount_str: "0.10000000", amount_traded: "0",
-      amount_at_create: "0.10000000", price: Number(price), price_str: price,
+      id,
+      id_str: String(id),
+      order_type: 1,
+      order_subtype: 5,
+      datetime: String(Math.floor(micro / 1e6)),
+      microtimestamp: String(micro),
+      amount: 0.1,
+      amount_str: "0.10000000",
+      amount_traded: "0",
+      amount_at_create: "0.10000000",
+      price: Number(price),
+      price_str: price,
       is_liquidation: false,
     },
-    event_id: `e${n}`, pre_event_id: `e${n - 1}`, order_source: "orderbook",
+    event_id: `e${n}`,
+    pre_event_id: `e${n - 1}`,
+    order_source: "orderbook",
   });
 }
 

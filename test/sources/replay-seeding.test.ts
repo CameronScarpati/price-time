@@ -39,13 +39,23 @@ function deletion(id: number, micro: number, n: number): RawOrderMessage {
     event: "order_deleted",
     channel: "live_orders_btcusd",
     data: {
-      id, id_str: String(id), order_type: 1, order_subtype: 5,
-      datetime: String(Math.floor(micro / 1e6)), microtimestamp: String(micro),
-      amount: 1, amount_str: "1.00000000", amount_traded: "0",
-      amount_at_create: "1.00000000", price: 100 + id, price_str: `${100 + id}.00`,
+      id,
+      id_str: String(id),
+      order_type: 1,
+      order_subtype: 5,
+      datetime: String(Math.floor(micro / 1e6)),
+      microtimestamp: String(micro),
+      amount: 1,
+      amount_str: "1.00000000",
+      amount_traded: "0",
+      amount_at_create: "1.00000000",
+      price: 100 + id,
+      price_str: `${100 + id}.00`,
       is_liquidation: false,
     },
-    event_id: `e${n}`, pre_event_id: `e${n - 1}`, order_source: "orderbook",
+    event_id: `e${n}`,
+    pre_event_id: `e${n - 1}`,
+    order_source: "orderbook",
   };
 }
 

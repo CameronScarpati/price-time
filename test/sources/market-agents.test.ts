@@ -9,7 +9,8 @@ import { QUIET_BTCUSD, SyntheticMarket } from "../../src/sources/synthetic/marke
 const STEP_MICRO = 33_000;
 
 function simulate(
-  seed: number, seconds: number,
+  seed: number,
+  seconds: number,
   observe: (cmd: Command, events: readonly EngineEvent[]) => void,
   opts: { excitationHeld?: boolean } = {},
 ): void {
@@ -36,9 +37,14 @@ describe("the simulated taker rate", () => {
   function takersPerSec(opts: { excitationHeld?: boolean }): number {
     let takers = 0;
     for (const seed of SEEDS) {
-      simulate(seed, SECONDS, (cmd) => {
-        if (cmd.kind === "place" && (cmd.tif === "ioc" || cmd.tick === null)) takers++;
-      }, opts);
+      simulate(
+        seed,
+        SECONDS,
+        (cmd) => {
+          if (cmd.kind === "place" && (cmd.tif === "ioc" || cmd.tick === null)) takers++;
+        },
+        opts,
+      );
     }
     return takers / (SEEDS.length * SECONDS);
   }

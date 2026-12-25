@@ -1,4 +1,12 @@
-import { Side, type EngineEvent, type Micro, type OrderId, type PriceTick, type Sats, type SeedOrder } from "../../engine/types";
+import {
+  Side,
+  type EngineEvent,
+  type Micro,
+  type OrderId,
+  type PriceTick,
+  type Sats,
+  type SeedOrder,
+} from "../../engine/types";
 import type { FlowSource, SourceSink } from "../source";
 import { Prng } from "./prng";
 
@@ -215,8 +223,7 @@ export class SyntheticMarket implements FlowSource {
         this.nextNoiseMicro = next + this.prng.exponential(this.cal.noisePerSec) * 1e6;
       } else {
         this.takerWake(sink);
-        this.nextTakerMicro =
-          next + this.prng.exponential(this.cal.takersPerSec * this.excitation) * 1e6;
+        this.nextTakerMicro = next + this.prng.exponential(this.cal.takersPerSec * this.excitation) * 1e6;
       }
     }
     this.driftFairValue(untilMicro);
@@ -249,8 +256,12 @@ export class SyntheticMarket implements FlowSource {
   // -------------------------------------------------------------------------
 
   private place(
-    sink: SourceSink, side: Side, tick: PriceTick | null, sats: Sats,
-    tif: "gtc" | "ioc" | "fok" = "gtc", postOnly = false,
+    sink: SourceSink,
+    side: Side,
+    tick: PriceTick | null,
+    sats: Sats,
+    tif: "gtc" | "ioc" | "fok" = "gtc",
+    postOnly = false,
   ): OrderId {
     const id = this.nextOrderId++;
     // Recorded before it is sent: the engine answers inside the sink, and
@@ -323,8 +334,12 @@ export class SyntheticMarket implements FlowSource {
   private takerWake(sink: SourceSink): void {
     const side =
       this.momentum > 0
-        ? this.prng.chance(0.65) ? Side.Bid : Side.Ask
-        : this.prng.chance(0.65) ? Side.Ask : Side.Bid;
+        ? this.prng.chance(0.65)
+          ? Side.Bid
+          : Side.Ask
+        : this.prng.chance(0.65)
+          ? Side.Ask
+          : Side.Bid;
     if (this.prng.chance(0.08)) {
       // A size that walks levels: the sweep-and-replenish phenomenon.
       this.place(sink, side, null, this.prng.size(this.cal.sizeMedianSats * 12, 0.8));

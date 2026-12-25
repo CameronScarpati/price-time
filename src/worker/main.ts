@@ -40,7 +40,13 @@ onmessage = (e: MessageEvent<MainToWorker>) => {
           type: "inspection",
           token: msg.token,
           result: pipeline.inspect(
-            msg.sides, msg.tickAt, msg.reachTicks, msg.cumSats, msg.satsSlop, msg.tickMin, msg.tickMax,
+            msg.sides,
+            msg.tickAt,
+            msg.reachTicks,
+            msg.cumSats,
+            msg.satsSlop,
+            msg.tickMin,
+            msg.tickMax,
           ),
         });
         break;

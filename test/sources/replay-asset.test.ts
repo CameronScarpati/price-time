@@ -17,9 +17,7 @@ describe("the bundled replay session", () => {
   it("plays to the end of the capture", () => {
     const records = parseCapture(
       gunzipSync(
-        readFileSync(
-          fileURLToPath(new URL("../../public/replay/session.jsonl.gz", import.meta.url)),
-        ),
+        readFileSync(fileURLToPath(new URL("../../public/replay/session.jsonl.gz", import.meta.url))),
       ).toString("utf8"),
     );
     const engine = new Engine("external");

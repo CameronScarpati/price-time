@@ -1,7 +1,14 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { Side } from "../../src/engine/types";
 import {
-  BEST_ASK, BEST_BID, DEEP_BID, closeRig, openRig, orderMessage, snapshotOf, type VenueOrder,
+  BEST_ASK,
+  BEST_BID,
+  DEEP_BID,
+  closeRig,
+  openRig,
+  orderMessage,
+  snapshotOf,
+  type VenueOrder,
 } from "../harness";
 
 /** One source hands the stage to another: what belonged to the old one must
@@ -87,10 +94,19 @@ describe("order age across the end of a replay", () => {
       { type: "msg", at: 0, data: orderMessage("order_created", ORDER, deep, recordedMs, 1) },
       { type: "snapshot", at: 10, data: snapshotOf(book, recordedMs * 1000 + 10_321) },
       {
-        type: "msg", at: recordingMs,
-        data: orderMessage("order_created", ORDER + 3, { ...deep, tick: DEEP_BID - 1 }, recordedMs + recordingMs, 2),
+        type: "msg",
+        at: recordingMs,
+        data: orderMessage(
+          "order_created",
+          ORDER + 3,
+          { ...deep, tick: DEEP_BID - 1 },
+          recordedMs + recordingMs,
+          2,
+        ),
       },
-    ].map((record) => JSON.stringify(record)).join("\n");
+    ]
+      .map((record) => JSON.stringify(record))
+      .join("\n");
     rig.pipeline.start("replay", 1, "capture.jsonl");
     await rig.idle(10_000);
     return { mode: rig.mode, ageSec: rig.pipeline.inspectById(ORDER)?.ageSec };
@@ -117,7 +133,9 @@ describe("a hidden tab", () => {
     if (opts.hide) rig.pipeline.setHidden(true);
     rig.venue.comeBack();
     let most = 0;
-    await rig.run(30_000, () => { most = Math.max(most, rig.venue.openSockets); });
+    await rig.run(30_000, () => {
+      most = Math.max(most, rig.venue.openSockets);
+    });
     return { modeBefore, most };
   }
 
@@ -126,7 +144,10 @@ describe("a hidden tab", () => {
   });
 
   it("control: a visible tab does reconnect from the understudy", async () => {
-    expect(await mostOpenSockets({ outage: true, hide: false })).toEqual({ modeBefore: "synthetic", most: 1 });
+    expect(await mostOpenSockets({ outage: true, hide: false })).toEqual({
+      modeBefore: "synthetic",
+      most: 1,
+    });
   });
 
   it("a tab hidden while the understudy runs holds no socket", async () => {
@@ -161,7 +182,9 @@ describe("probing for live", () => {
     await rig.run(100);
     rig.venue.connections = "manual";
     let most = 0;
-    await rig.run(120_000, () => { most = Math.max(most, rig.venue.openSockets); });
+    await rig.run(120_000, () => {
+      most = Math.max(most, rig.venue.openSockets);
+    });
     expect(most).toBe(1);
   });
 });

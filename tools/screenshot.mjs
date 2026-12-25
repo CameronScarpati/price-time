@@ -32,14 +32,22 @@ await page.waitForTimeout(800);
 await page.screenshot({ path: `${prefix}-desktop-engaged.png` });
 
 const phone = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3 });
-phone.on("console", (m) => { if (m.type() === "error") errors.push("phone: " + m.text()); });
+phone.on("console", (m) => {
+  if (m.type() === "error") errors.push("phone: " + m.text());
+});
 phone.on("pageerror", (e) => errors.push("phone: " + String(e)));
 await phone.goto(url, { waitUntil: "networkidle" }).catch((e) => errors.push(String(e)));
 await phone.waitForTimeout(8000);
 await phone.screenshot({ path: `${prefix}-phone.png` });
 
-const hud = await page.locator(".hud").textContent().catch(() => "(no hud)");
-const provenance = await page.locator(".provenance").textContent().catch(() => "(none)");
+const hud = await page
+  .locator(".hud")
+  .textContent()
+  .catch(() => "(no hud)");
+const provenance = await page
+  .locator(".provenance")
+  .textContent()
+  .catch(() => "(none)");
 console.log("provenance:", provenance);
 console.log("hud:", hud);
 console.log("errors:", errors.length ? errors.slice(0, 10) : "none");

@@ -38,8 +38,7 @@ export const TICK_SPLIT = 16_777_216;
 export const FRAME_HEADER_FLOATS = 16;
 export const FRAME_STRIDE = 7;
 export const FRAME_MAX_INSTANCES = 32_768;
-export const FRAME_BYTES =
-  (FRAME_HEADER_FLOATS + FRAME_MAX_INSTANCES * FRAME_STRIDE) * 4;
+export const FRAME_BYTES = (FRAME_HEADER_FLOATS + FRAME_MAX_INSTANCES * FRAME_STRIDE) * 4;
 
 export const Header = {
   InstanceCount: 0,
@@ -161,9 +160,16 @@ export type MainToWorker =
   | { type: "hidden"; hidden: boolean }
   /** Find the order drawn nearest the pointer (render/layout.ts HitProbe). */
   | {
-    type: "inspect"; token: number; sides: Side[]; tickAt: number;
-    reachTicks: number; tickMin: number; tickMax: number; cumSats: Sats; satsSlop: Sats;
-  }
+      type: "inspect";
+      token: number;
+      sides: Side[];
+      tickAt: number;
+      reachTicks: number;
+      tickMin: number;
+      tickMax: number;
+      cumSats: Sats;
+      satsSlop: Sats;
+    }
   /** Re-resolve a previously inspected order by id. A null reply means it
    * left the book (filled or cancelled) — the inspector's cue to close. */
   | { type: "watch"; token: number; id: number };

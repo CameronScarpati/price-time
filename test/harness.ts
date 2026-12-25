@@ -143,19 +143,34 @@ export class FakeVenue {
 }
 
 export function orderMessage(
-  event: OrderEvent, id: number, order: VenueOrder, atMs: number, link: number, traded = "0",
+  event: OrderEvent,
+  id: number,
+  order: VenueOrder,
+  atMs: number,
+  link: number,
+  traded = "0",
 ) {
   return {
     event,
     channel: "live_orders_btcusd",
     data: {
-      id, id_str: String(id), order_type: order.side, order_subtype: 0,
-      datetime: String(Math.floor(atMs / 1000)), microtimestamp: String(atMs * 1000),
-      amount: Number(order.amount), amount_str: order.amount, amount_traded: traded,
-      amount_at_create: order.amount, price: order.tick / 100, price_str: price(order.tick),
+      id,
+      id_str: String(id),
+      order_type: order.side,
+      order_subtype: 0,
+      datetime: String(Math.floor(atMs / 1000)),
+      microtimestamp: String(atMs * 1000),
+      amount: Number(order.amount),
+      amount_str: order.amount,
+      amount_traded: traded,
+      amount_at_create: order.amount,
+      price: order.tick / 100,
+      price_str: price(order.tick),
       is_liquidation: false,
     },
-    event_id: `v${link}`, pre_event_id: `v${link - 1}`, order_source: "orderbook",
+    event_id: `v${link}`,
+    pre_event_id: `v${link - 1}`,
+    order_source: "orderbook",
   };
 }
 
@@ -186,12 +201,15 @@ export class Rig {
 
   constructor() {
     const venue = this.venue;
-    vi.stubGlobal("WebSocket", class extends FakeSocket {
-      constructor() {
-        super();
-        venue.connect(this);
-      }
-    });
+    vi.stubGlobal(
+      "WebSocket",
+      class extends FakeSocket {
+        constructor() {
+          super();
+          venue.connect(this);
+        }
+      },
+    );
     vi.stubGlobal("fetch", (url: string) => venue.fetch(url));
   }
 

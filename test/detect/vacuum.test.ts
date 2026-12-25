@@ -52,9 +52,7 @@ describe("vacuum detector", () => {
     hold(d, 0, 12_000, 80 * M, 60 * M); // two-sided, established
     expect(d.currentCaption()).toBeNull();
     hold(d, 12_000, 12_100, 80 * M, 2 * M); // the offer side empties
-    expect(d.currentCaption()?.text).toBe(
-      "the offer side just emptied near the touch: a liquidity vacuum",
-    );
+    expect(d.currentCaption()?.text).toBe("the offer side just emptied near the touch: a liquidity vacuum");
   });
 
   it("needs the baseline to have stood long enough", () => {

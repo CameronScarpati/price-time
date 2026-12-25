@@ -4,9 +4,7 @@ import { Side } from "../../src/engine/types";
 import { BTCUSD } from "../../src/sources/bitstamp/normalize";
 import type { CaptureRecord } from "../../src/sources/replay/format";
 import { ReplaySource } from "../../src/sources/replay/player";
-import {
-  BEST_BID, DEEP_BID, closeRig, openRig, orderMessage, snapshotOf, type VenueOrder,
-} from "../harness";
+import { BEST_BID, DEEP_BID, closeRig, openRig, orderMessage, snapshotOf, type VenueOrder } from "../harness";
 
 /** The live source's connections and its seeding. */
 
@@ -83,7 +81,9 @@ describe("an order created just after the snapshot was read", () => {
     let id = -1;
     rig.venue.onSnapshotRead = () => {
       rig.venue.onSnapshotRead = null;
-      const create = () => { id = rig.venue.create(Side.Bid, BEST_BID + 1); };
+      const create = () => {
+        id = rig.venue.create(Side.Bid, BEST_BID + 1);
+      };
       if (afterMs === 0) create();
       else setTimeout(create, afterMs);
     };
@@ -109,25 +109,32 @@ describe("an order created just after the snapshot was read", () => {
     const records: CaptureRecord[] = [
       { type: "msg", at: 0, data: orderMessage("order_created", 1, deep, t0, 1) },
       {
-        type: "msg", at: 11,
+        type: "msg",
+        at: 11,
         data: orderMessage("order_created", 3, { ...deep, tick: BEST_BID + 1 }, t0 + 10 + afterMs, 2),
       },
       { type: "snapshot", at: 12, data: snapshotOf(book, (t0 + 10) * 1000 + 321) },
     ];
     const engine = new Engine("external");
     const source = new ReplaySource(records, BTCUSD, Infinity);
-    source.start((event) => { if (event.type === "command") engine.apply(event.cmd); });
+    source.start((event) => {
+      if (event.type === "command") engine.apply(event.cmd);
+    });
     source.stop();
     return engine.store.idToSlot.has(3);
   }
 
   it("control: an order created one millisecond later is held", async () => {
-    expect({ live: await live(1), replayed: replayed(1) })
-      .toEqual({ live: { held: true, flowing: true, gaps: 0 }, replayed: true });
+    expect({ live: await live(1), replayed: replayed(1) }).toEqual({
+      live: { held: true, flowing: true, gaps: 0 },
+      replayed: true,
+    });
   });
 
   it("an order created in the snapshot's own millisecond is held", async () => {
-    expect({ live: await live(0), replayed: replayed(0) })
-      .toEqual({ live: { held: true, flowing: true, gaps: 0 }, replayed: true });
+    expect({ live: await live(0), replayed: replayed(0) }).toEqual({
+      live: { held: true, flowing: true, gaps: 0 },
+      replayed: true,
+    });
   });
 });

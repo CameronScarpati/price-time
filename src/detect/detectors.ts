@@ -121,7 +121,8 @@ export class Detectors {
     this.say(
       "sweep",
       `a ${verb} just swept ${s.ticks.size} levels: ${btc(s.sats)} in ${ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`}`,
-      nowMs, 8_000,
+      nowMs,
+      8_000,
     );
     this.watchingRefill = s;
   }
@@ -164,7 +165,8 @@ export class Detectors {
         this.say(
           "cancel-storm",
           `${this.cancelTimes.length} quotes pulled in 10s: ${(cancelsPerSec / Math.max(usual, 0.1)).toFixed(0)}× the usual pace`,
-          nowMs, 30_000,
+          nowMs,
+          30_000,
         );
       }
     }
@@ -181,8 +183,7 @@ export class Detectors {
     const thin = Math.min(bid, ask);
     const thick = Math.max(bid, ask);
     if (thick > 0 && thin / thick < 0.1) {
-      const stood =
-        this.twoSidedSinceMs !== null && nowMs - this.twoSidedSinceMs >= VACUUM_BASELINE_MS;
+      const stood = this.twoSidedSinceMs !== null && nowMs - this.twoSidedSinceMs >= VACUUM_BASELINE_MS;
       this.twoSidedSinceMs = null;
       if (stood && thick > 10_000_000) {
         const side = bid < ask ? "bid" : "offer";
@@ -250,9 +251,7 @@ export class Detectors {
     if (bid > ask * 2) lean = `bids stacked ${(bid / Math.max(ask, 1)).toFixed(0)} to 1`;
     else if (ask > bid * 2) lean = `offers stacked ${(ask / Math.max(bid, 1)).toFixed(0)} to 1`;
     const last =
-      this.lastTradeTick !== null
-        ? `, last trade ${formatDecimal(this.lastTradeTick, priceDecimals)}`
-        : "";
+      this.lastTradeTick !== null ? `, last trade ${formatDecimal(this.lastTradeTick, priceDecimals)}` : "";
     return `spread ${spread} tick${spread === "1" ? "" : "s"}, ${lean}${last}`;
   }
 }
