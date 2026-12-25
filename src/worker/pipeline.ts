@@ -68,6 +68,8 @@ export class Pipeline {
   private paused = false;
   private pauseQueue: { event: SourceEvent; atMs: number }[] = [];
   private catchUpCursorMs = 0;
+  /** The moment the frame was showing when it was paused. */
+  private pausedAtMs = 0;
 
   /** Synthetic engine-time cursor (µs) and its wall anchor. */
   private synthCursorMicro = 0;
@@ -132,6 +134,12 @@ export class Pipeline {
    * one, so nothing may judge it against the present or replace it. */
   private get holding(): boolean {
     return this.paused || this.pauseQueue.length > 0;
+  }
+
+  /** The moment of the market the frame shows: now, except while holding. */
+  private shownMs(nowMs: number): number {
+    if (this.paused) return this.pausedAtMs;
+    return this.pauseQueue.length > 0 ? Math.min(this.catchUpCursorMs, nowMs) : nowMs;
   }
 
   /** A new engine for a new source. What is still buffered was addressed to
@@ -209,7 +217,7 @@ export class Pipeline {
       this.pauseQueue.push({ event, atMs: Date.now() });
       return;
     }
-    this.applyEvent(event);
+    this.applyEvent(event, Date.now());
   }
 
   private onStatus(from: SourceKind, event: Extract<SourceEvent, { type: "status" }>): void {
@@ -235,7 +243,9 @@ export class Pipeline {
     if (from === "replay" && phase === "flowing") this.degraded = false;
   }
 
-  private applyEvent(event: SourceEvent): void {
+  /** `atMs` is when the event arrived here, which for a buffered one is
+   * earlier than now: an order has waited since then, not since playback. */
+  private applyEvent(event: SourceEvent, atMs: number): void {
     if (event.type === "command") {
       // Unconditional, and deliberately so: "a command reached the engine"
       // is a rule one can check by reading this line, where "an event came
@@ -245,7 +255,7 @@ export class Pipeline {
       // one thing this project does not do.
       this.invalidateFrame();
       const events = this.engine.apply(event.cmd);
-      this.afterEngineEvents(events);
+      this.afterEngineEvents(events, atMs);
       if (this.mode === "synthetic") this.synthetic?.feedback(events);
       if (event.cmd.kind === "seed") {
         // A fresh book: ages restart from what the venue reported, and the
@@ -256,11 +266,10 @@ export class Pipeline {
         // seed starts its orders' waiting at the seed.
         this.detectors.bookReplaced();
         this.restedAtMs.clear();
-        const nowMs = Date.now();
-        this.seedAtMs = nowMs;
+        this.seedAtMs = atMs;
         const replayed = this.mode === "replay";
         for (const o of event.cmd.orders) {
-          this.restedAtMs.set(o.id, replayed ? nowMs : Math.min(o.micro / 1000, nowMs));
+          this.restedAtMs.set(o.id, replayed ? atMs : Math.min(o.micro / 1000, atMs));
         }
       }
     }
@@ -268,25 +277,24 @@ export class Pipeline {
     // second visual truth; state and animation both flow from the engine.
   }
 
-  private afterEngineEvents(events: EngineEvent[]): void {
-    const nowMs = Date.now();
+  private afterEngineEvents(events: EngineEvent[], atMs: number): void {
     for (const event of events) {
       switch (event.kind) {
         case "rested":
-          this.restedAtMs.set(event.id, nowMs);
-          this.createTimes.push(nowMs);
+          this.restedAtMs.set(event.id, atMs);
+          this.createTimes.push(atMs);
           this.sizeSamples.push(event.sats);
           if (this.sizeSamples.length > 256) this.sizeSamples.shift();
           break;
         case "trade": {
-          this.tape.push({ tick: event.tick, sats: event.sats, aggressor: event.aggressor, atMs: nowMs });
+          this.tape.push({ tick: event.tick, sats: event.sats, aggressor: event.aggressor, atMs });
           if (this.tape.length > TAPE_LENGTH) this.tape.shift();
-          this.tradeTimes.push(nowMs);
+          this.tradeTimes.push(atMs);
           if (event.makerRemaining === 0) this.restedAtMs.delete(event.makerId);
           break;
         }
         case "canceled": {
-          this.cancelTimes.push(nowMs);
+          this.cancelTimes.push(atMs);
           this.restedAtMs.delete(event.id);
           break;
         }
@@ -299,8 +307,8 @@ export class Pipeline {
       }
       this.msgCount++;
     }
-    this.msgWindow.push(nowMs);
-    this.detectors.observe(events, nowMs);
+    this.msgWindow.push(atMs);
+    this.detectors.observe(events, atMs);
   }
 
   // -------------------------------------------------------------------------
@@ -352,7 +360,8 @@ export class Pipeline {
         this.catchUpCursorMs = Math.max(this.catchUpCursorMs, atMs);
       }
       while (this.pauseQueue.length > 0 && this.pauseQueue[0].atMs <= this.catchUpCursorMs) {
-        this.applyEvent(this.pauseQueue.shift()!.event);
+        const due = this.pauseQueue.shift()!;
+        this.applyEvent(due.event, due.atMs);
       }
     }
 
@@ -421,7 +430,7 @@ export class Pipeline {
     if (nowMs - this.lastVolSampleMs < 1000) return;
     // Keep the calibration windows bounded — these grow at message rate and
     // the piece is built for long looks.
-    const cutoff = nowMs - 60_000;
+    const cutoff = this.shownMs(nowMs) - 60_000;
     this.createTimes = this.createTimes.filter((t) => t > cutoff);
     this.cancelTimes = this.cancelTimes.filter((t) => t > cutoff);
     this.tradeTimes = this.tradeTimes.filter((t) => t > cutoff);
@@ -492,9 +501,10 @@ export class Pipeline {
     const glance = this.glance();
     // A paused frame shows the detectors nothing: with the messages held
     // back, a busy market would look like one that had gone quiet.
-    if (!this.paused) this.detectors.glance(glance, nowMs);
+    const shownMs = this.shownMs(nowMs);
+    if (!this.paused) this.detectors.glance(glance, shownMs);
 
-    this.msgWindow = this.msgWindow.filter((t) => nowMs - t < 5_000);
+    this.msgWindow = this.msgWindow.filter((t) => shownMs - t < 5_000);
     const meta: FrameMeta = {
       mode: this.mode,
       seededFromLive: this.syntheticSeededFromLive,
@@ -506,7 +516,7 @@ export class Pipeline {
       narration: this.detectors.narrate(glance, BTCUSD.priceDecimals),
       stats: {
         msgsPerSec: this.msgWindow.length / 5,
-        tradesPerMin: this.tradeTimes.filter((t) => nowMs - t < 60_000).length,
+        tradesPerMin: this.tradeTimes.filter((t) => shownMs - t < 60_000).length,
         orders: this.engine.store.size,
         anomalies: this.engine.unexpectedAnomalyCount(),
         coreMedianSats: this.lastCoreMedianSats,
@@ -573,6 +583,7 @@ export class Pipeline {
 
   pause(): void {
     if (this.paused) return;
+    this.pausedAtMs = this.shownMs(Date.now());
     this.paused = true;
     if (this.mode === "replay") this.replay?.pause();
   }

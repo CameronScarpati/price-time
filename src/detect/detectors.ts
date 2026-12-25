@@ -10,9 +10,10 @@ import { formatDecimal } from "../sources/bitstamp/decimal";
  * (only while the viewer is engaged) and how it fades is presentation and
  * lives with the UI (ui.ts, style.css).
  *
- * All time here is wall-clock milliseconds from the pipeline (detection
- * happens at observation time, and cooldowns are about the viewer, not the
- * market).
+ * All time here is the market's, in wall-clock milliseconds: an event's is
+ * when it arrived, and a glance's is the moment the frame shows. The two run
+ * together except while a pause is caught up, when both lag the clock and
+ * run faster than it, so a duration or a pace is still the market's own.
  */
 
 export interface BookGlance {
@@ -71,7 +72,7 @@ export class Detectors {
    * second (measured: 90s fake-timer runs of the pipeline, seeds 1-30). */
   private twoSidedSinceMs: number | null = null;
 
-  /** Feed one batch of engine events observed at wall time `nowMs`. */
+  /** Feed one batch of engine events that arrived at `nowMs`. */
   observe(events: readonly EngineEvent[], nowMs: number): void {
     for (const event of events) {
       if (event.kind === "trade") {

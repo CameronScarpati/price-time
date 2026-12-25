@@ -164,13 +164,50 @@ describe("events that arrive during a pause", () => {
     });
   });
 
-  // src/worker/pipeline.ts:329 (also 256): catch-up stamps each buffered event with the moment it is applied, so an order that waited a minute reads as seconds old.
-  it.fails("an order and a trade are aged from their arrival, not from the catch-up", async () => {
+  it("an order and a trade are aged from their arrival, not from the catch-up", async () => {
     const seen = await arriveThenWait(true);
     expect(seen).toMatchObject({
       orderAgeSec: expect.closeTo(seen.trueAgeSec, 0),
       tradeAgesSec: [expect.closeTo(seen.trueAgeSec, 0)],
     });
+  });
+});
+
+describe("the market's own pace during a catch-up", () => {
+  /** Thirty trades a minute in a market whose every message is played back
+   * eight times as fast as it arrived. */
+  async function paceSeen(paused: boolean) {
+    const rig = openRig();
+    rig.pipeline.start("live", 1);
+    let step = 0;
+    let maker = -1;
+    let most = { tradesPerMin: 0, msgsPerSec: 0 };
+    const trade = () => {
+      if (step % 40 === 0) maker = rig.venue.create(Side.Bid, DEEP_BID + 200);
+      if (step++ % 40 === 1) rig.venue.fill(maker);
+      const { tradesPerMin, msgsPerSec } = rig.frame().stats;
+      most = {
+        tradesPerMin: Math.max(most.tradesPerMin, tradesPerMin),
+        msgsPerSec: Math.max(most.msgsPerSec, msgsPerSec),
+      };
+    };
+    await rig.run(2_000);
+    if (paused) rig.pipeline.pause();
+    await rig.run(120_000, trade);
+    const held = rig.frame().stats;
+    rig.pipeline.resume();
+    await rig.run(20_000, trade);
+    expect(rig.frame().clock.state).toBe("live");
+    return { held, most };
+  }
+
+  it("is not multiplied by the speed of the playback", async () => {
+    const plain = await paceSeen(false);
+    const caughtUp = await paceSeen(true);
+    expect(plain.most.tradesPerMin).toBeGreaterThanOrEqual(29);
+    expect(caughtUp.most.tradesPerMin).toBeLessThanOrEqual(plain.most.tradesPerMin + 2);
+    expect(caughtUp.most.msgsPerSec).toBeLessThanOrEqual(plain.most.msgsPerSec * 1.1);
+    expect(caughtUp.held.msgsPerSec).toBeGreaterThan(plain.most.msgsPerSec / 4);
   });
 });
 
