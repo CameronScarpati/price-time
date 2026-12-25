@@ -739,21 +739,39 @@ export class Pipeline {
     tickMin = 1,
     tickMax = Infinity,
   ): InspectionResult | null {
-    const near = Math.round(tickAt);
-    // |near - tickAt| <= 0.5, so taking the nearer of each pair first keeps
-    // the whole walk in order of distance.
-    const below = tickAt < near;
-    for (let d = 0; d <= Math.ceil(reachTicks) + 1; d++) {
-      for (let k = 0; k < (d === 0 ? 1 : 2); k++) {
-        const t = d === 0 ? near : (k === 0) === below ? near - d : near + d;
-        if (Math.abs(t - tickAt) > reachTicks || t < tickMin || t > tickMax) continue;
-        for (const side of sides) {
-          const found = this.inspectLevel(side, t, cumSats, satsSlop);
-          if (found !== null) return found;
+    // Only occupied levels are visited, outward from the pointer in each
+    // side's sorted ticks: zoomed out to the whole book the reach is millions
+    // of ticks, nearly all of them empty.
+    const walks = sides.map((side) => {
+      const book = this.engine.sideBook(side);
+      const at = book.searchTick(tickAt);
+      return {
+        side,
+        ticks: book.ticks,
+        up: Math.max(at, book.searchTick(tickMin)),
+        down: Math.min(at, book.searchTick(tickMax + 1)) - 1,
+      };
+    });
+    for (;;) {
+      // At equal distance the higher price goes first, then the earlier side.
+      let at: { walk: (typeof walks)[number]; tick: PriceTick; far: number; upward: boolean } | undefined;
+      for (const walk of walks) {
+        for (const upward of [true, false]) {
+          const tick = walk.ticks[upward ? walk.up : walk.down];
+          if (tick === undefined || tick < tickMin || tick > tickMax) continue;
+          const far = Math.abs(tick - tickAt);
+          if (far > reachTicks) continue;
+          if (at === undefined || far < at.far || (far === at.far && tick > at.tick)) {
+            at = { walk, tick, far, upward };
+          }
         }
       }
+      if (at === undefined) return null;
+      const found = this.inspectLevel(at.walk.side, at.tick, cumSats, satsSlop);
+      if (found !== null) return found;
+      if (at.upward) at.walk.up++;
+      else at.walk.down--;
     }
-    return null;
   }
 
   private inspectLevel(side: Side, tick: PriceTick, cumSats: Sats, satsSlop: Sats): InspectionResult | null {

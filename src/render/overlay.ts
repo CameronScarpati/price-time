@@ -1,5 +1,5 @@
 import { formatDecimal } from "../sources/bitstamp/decimal";
-import { tickToY, type LayoutParams } from "./layout";
+import { drawnRowHeight, tickToY, type LayoutParams } from "./layout";
 
 /**
  * The Canvas 2D chrome layer: price ticks along the seam and the mid/spread
@@ -13,6 +13,8 @@ const HALO = "rgba(10, 14, 18, 0.92)";
  * enter them — three text layers at one y read like dirt behind glass. */
 const TOP_BAND = 48;
 const BOTTOM_BAND = 26;
+/** Half the height of the mid and spread readout's 12px text. */
+const READOUT_HALF_H = 6;
 
 /** A box of DOM chrome over the canvas (CSS px) that words must not cross. */
 export interface KeepOut {
@@ -138,13 +140,14 @@ export class Overlay {
     // short of the tape when the mid's line runs behind it: drawn through
     // the panel's translucent background, the two texts read as one.
     const midY = tickToY((bestBid + bestAsk) / 2, p);
+    ctx.globalAlpha = 1;
+    // The chrome bands belong to the controls and the provenance line.
+    if (midY - READOUT_HALF_H < TOP_BAND || midY + READOUT_HALF_H > p.viewH - BOTTOM_BAND) return;
+    ctx.globalAlpha = alpha;
     const spread = bestAsk - bestBid;
-    // Visible gap = spread minus the touch rows' own height (cells.ts rowH):
-    // at deep zoom a 1-tick spread is 1px of dark, not pxPerTick worth.
-    // Lockstep with cells.ts, snapped device rounding included.
-    const rawRowH = p.pxPerTick >= 3 ? Math.max(p.pxPerTick - 1, 2.6) : p.pxPerTick * 0.86;
-    const rowH = Math.max(Math.floor(rawRowH * this.dpr + 0.5), 1) / this.dpr;
-    const gapPx = spread * p.pxPerTick - rowH;
+    // Visible gap = spread minus the touch rows' own height: at deep zoom a
+    // 1-tick spread is 1px of dark, not pxPerTick worth.
+    const gapPx = spread * p.pxPerTick - drawnRowHeight(p.pxPerTick, this.dpr);
     ctx.textBaseline = "middle";
     ctx.font = "12px ui-monospace, SFMono-Regular, Menlo, monospace";
     let rx: number;

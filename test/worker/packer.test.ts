@@ -245,10 +245,9 @@ describe("packFrame content", () => {
     expect(f32[Header.HiTick]).toBe(1000 + FRAME_MAX_INSTANCES);
   });
 
-  // Expected to fail: the header stores whole ticks as Float32, which holds
-  // only every second one past 2^24 ($167,772.16). The instances cross in two
-  // halves and are exact there; the printed best bid and ask are not.
-  it.fails("keeps the best bid and ask exact above 2^24 ticks", () => {
+  // Float32 holds only every second tick past 2^24 ($167,772.16), so each
+  // best crosses as its float32 value and the remainder, summed in float64.
+  it("keeps the best bid and ask exact above 2^24 ticks", () => {
     const engine = seededEngine([
       { id: 1, side: Side.Bid, tick: 20_000_001, sats: 100, micro: 1 },
       { id: 2, side: Side.Ask, tick: 20_000_003, sats: 100, micro: 2 },
@@ -256,6 +255,9 @@ describe("packFrame content", () => {
     const buffer = new ArrayBuffer(FRAME_BYTES);
     packFrame(engine, buffer, () => 0);
     const f32 = new Float32Array(buffer);
-    expect([f32[Header.BestBidTick], f32[Header.BestAskTick]]).toEqual([20_000_001, 20_000_003]);
+    expect([
+      f32[Header.BestBidTick] + f32[Header.BestBidTickLo],
+      f32[Header.BestAskTick] + f32[Header.BestAskTickLo],
+    ]).toEqual([20_000_001, 20_000_003]);
   });
 });

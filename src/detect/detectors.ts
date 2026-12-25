@@ -53,6 +53,9 @@ const btc = (sats: Sats): string => {
  * 1-30), and a 5s baseline still narrated a thin book's sides being swept
  * clean from 6s on. A live book arrives whole in its seed, so live only waits
  * this out after a (re)seed. */
+/** How long the narration leads with a new caption. Longer than the 4s the
+ * page leaves between two sentences, so each caption gets into one. */
+const CAPTION_NARRATED_MS = 8_000;
 const VACUUM_BASELINE_MS = 10_000;
 
 /** How long withdrawals are counted before there is a usual pace to compare
@@ -66,6 +69,7 @@ const CANCEL_PACE_TAU_MS = 16_700;
 export class Detectors {
   private caption: { text: string; id: number } | null = null;
   private captionSeq = 0;
+  private captionAtMs: Milliseconds = 0;
   /** When each kind of caption last spoke, on the viewer's clock. */
   private lastCaptionAt = new Map<string, Milliseconds>();
   private viewerMs: Milliseconds = 0;
@@ -245,6 +249,7 @@ export class Detectors {
     if (last !== undefined && this.viewerMs - last < cooldownMs) return;
     this.lastCaptionAt.set(key, this.viewerMs);
     this.caption = { text, id: ++this.captionSeq };
+    this.captionAtMs = this.viewerMs;
   }
 
   /** The most recent caption (the UI decides whether and how long it shows). */
@@ -257,14 +262,17 @@ export class Detectors {
    * can't be said, the visual probably isn't saying it either. */
   narrate(book: BookGlance, priceDecimals: number): string {
     if (book.midTick === 0) return "waiting for the book";
-    const spread = formatDecimal(Math.round(book.spreadTicks), 0);
+    const dollars = (ticks: PriceTick): string => `$${formatDecimal(Math.round(ticks), priceDecimals)}`;
+    const news =
+      this.caption !== null && this.viewerMs - this.captionAtMs < CAPTION_NARRATED_MS
+        ? `${this.caption.text}; `
+        : "";
     const bid = book.bidDepthNearSats;
     const ask = book.askDepthNearSats;
     let lean = "evenly stacked";
     if (bid > ask * 2) lean = `bids stacked ${(bid / Math.max(ask, 1)).toFixed(0)} to 1`;
     else if (ask > bid * 2) lean = `offers stacked ${(ask / Math.max(bid, 1)).toFixed(0)} to 1`;
-    const last =
-      this.lastTradeTick !== null ? `, last trade ${formatDecimal(this.lastTradeTick, priceDecimals)}` : "";
-    return `spread ${spread} tick${spread === "1" ? "" : "s"}, ${lean}${last}`;
+    const last = this.lastTradeTick !== null ? `, last trade ${dollars(this.lastTradeTick)}` : "";
+    return `${news}spread ${dollars(book.spreadTicks)}, ${lean}${last}`;
   }
 }

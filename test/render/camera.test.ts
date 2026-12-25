@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Camera } from "../../src/render/camera";
 
 /**
@@ -54,6 +54,31 @@ describe("camera released-pan glide", () => {
     expect(cam.centerTick).toBe(9975);
   });
 
+  it("never runs backwards while a wheel turns", () => {
+    // A frame's time is when the frame began, so the wheel events before it
+    // carry later clocks than the frame that draws them.
+    const cam = primed();
+    let now = performance.now() + 1_000;
+    const spy = vi.spyOn(performance, "now").mockImplementation(() => now + 12);
+    for (let i = 0; i < 60; i++) {
+      now += 16;
+      cam.nudge(-2);
+      const before = cam.centerTick;
+      cam.update(16, now, false);
+      expect(cam.centerTick).toBeLessThan(before);
+    }
+    spy.mockRestore();
+  });
+
+  it("a glide replaced by one too short to draw ends there", () => {
+    const cam = primed();
+    cam.nudge(40);
+    cam.nudge(-40);
+    const landed = cam.centerTick;
+    runFrames(cam, 40);
+    expect(cam.centerTick).toBe(landed);
+  });
+
   it("panning mid-glide cancels the glide", () => {
     const cam = primed();
     cam.panTicks(-25.3);
@@ -67,6 +92,19 @@ describe("camera released-pan glide", () => {
 });
 
 describe("camera scale ownership and book bounds", () => {
+  it("a reduced-motion cut lands inside the book, where the eased move would", () => {
+    const landing = (reduced: boolean): number => {
+      const cam = primed();
+      cam.setBounds(9_990, 12_000);
+      cam.panTicks(500);
+      cam.recenter();
+      let now = performance.now();
+      for (let i = 0; i < 80; i++) cam.update(16, (now += 16), reduced);
+      return cam.centerTick;
+    };
+    expect(landing(true)).toBeCloseTo(landing(false), 6);
+  });
+
   it("holds a hand-set zoom against changing auto framing", () => {
     const cam = primed();
     cam.wheelZoom(600); // zoom well out

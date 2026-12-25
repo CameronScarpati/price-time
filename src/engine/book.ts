@@ -47,7 +47,7 @@ export class BookSide {
   }
 
   /** Index of `tick` in the sorted array, or the insertion point if absent. */
-  private searchTick(tick: PriceTick): number {
+  searchTick(tick: PriceTick): number {
     let lo = 0;
     let hi = this.ticks.length;
     while (lo < hi) {

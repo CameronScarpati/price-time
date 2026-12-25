@@ -30,7 +30,7 @@ const FRAME_TIME_WINDOW = 600;
  * book. On the synthetic understudy the body-of-the-book span is narrow and
  * the ceiling binds (8 px/tick, rows ~7px). On a live book the span hint is
  * set by the price bound (packer.ts), about 320 ticks either side, and the
- * camera stands near 1.1 px/tick with rows near 1 CSS px (measured
+ * camera stands near 1.1 px/tick with rows at their 2 px floor (measured
  * 2026-09-23 on the recorded fixture and the bundled replay). */
 const BIRDS_EYE = { frac: 0.82, minPpt: 0.05, maxPpt: 8 } as const;
 
@@ -105,6 +105,8 @@ export interface RendererDelegate {
    * overlay keeps its right-edge words clear of it. */
   tapeBox(): KeepOut | null;
   reducedMotion(): boolean;
+  /** Something ended the piece: say so on the page. */
+  fatal(message: string): void;
 }
 
 export class Renderer {
@@ -149,6 +151,12 @@ export class Renderer {
     });
     if (gl === null) throw new Error("WebGL2 unavailable");
     this.gl = gl;
+    // The browser may take the context away (a driver reset, too many tabs).
+    // Every buffer and program goes with it, and the field with them.
+    canvas.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault();
+      delegate.fatal("the browser dropped this page's graphics; reload to bring the book back");
+    });
     this.cells = new CellPipeline(gl);
     this.postFx = new PostPipeline(gl);
     this.overlay = new Overlay(overlayCanvas);
@@ -224,9 +232,10 @@ export class Renderer {
     }
 
     const f32 = frame.f32;
-    this.bestBid = f32[Header.BestBidTick];
-    this.bestAsk = f32[Header.BestAskTick];
-    const mid = f32[Header.MidTick];
+    this.bestBid = f32[Header.BestBidTick] + f32[Header.BestBidTickLo];
+    this.bestAsk = f32[Header.BestAskTick] + f32[Header.BestAskTickLo];
+    // From the exact bests: float32 holds a half tick only below $83,886.
+    const mid = this.bestBid !== 0 && this.bestAsk !== 0 ? (this.bestBid + this.bestAsk) / 2 : 0;
     const cssW = this.layoutParams.viewW;
     const cssH = this.layoutParams.viewH;
 

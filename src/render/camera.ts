@@ -279,7 +279,7 @@ export class Camera {
       }
       if (this.transitionStartMs > 0) {
         this.transitionStartMs = 0;
-        this.centerTick = this.targetCenter;
+        this.centerTick = this.clampCenter(this.targetCenter, targetPxPerTick);
       }
       this.pxPerTick = targetPxPerTick;
       if (this.detached || this.scaleHeld) this.centerTick = this.clampCenter(this.centerTick);
@@ -325,6 +325,7 @@ export class Camera {
     // LANDS, full stop. The old exponential friction curve was asymptotic
     // and audibly dragged its feet for the last half-second (hands-on).
     if (this.glideDurMs > 0) {
+      this.glideStartMs ??= nowMs - dtMs;
       const t = (nowMs - this.glideStartMs) / this.glideDurMs;
       if (t >= 1) {
         this.centerTick = this.glideToCenter;
@@ -352,7 +353,11 @@ export class Camera {
     // that does not reach the book's ends this changes nothing.
     if (this.detached || this.scaleHeld) this.centerTick = this.clampCenter(this.centerTick);
   }
-  private glideStartMs = 0;
+  /** Null until the first update() of a glide starts its clock: a frame's
+   * time can lie a few ms behind the event that asked for the glide, and a
+   * glide counted from the event ran backwards on its first frame. A turning
+   * wheel plans one per event, so that was most of the frames it drew. */
+  private glideStartMs: Milliseconds | null = null;
   private glideDurMs = 0;
   private glideFromCenter = 0;
   private glideToCenter = 0;
@@ -437,12 +442,13 @@ export class Camera {
     const distPx = Math.abs(end - this.centerTick) * this.pxPerTick;
     if (distPx < 0.5) {
       this.centerTick = end;
+      this.glideDurMs = 0;
       return;
     }
     // Duration scales with distance so short nudges stop near-immediately,
     // capped so a hard flick still resolves in under half a second.
     this.glideDurMs = Math.min(Math.max(distPx * 1.2, minDurMs), maxDurMs);
-    this.glideStartMs = performance.now();
+    this.glideStartMs = null;
     this.glideFromCenter = this.centerTick;
     this.glideToCenter = end;
   }

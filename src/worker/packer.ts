@@ -135,7 +135,7 @@ export function packFrame(
   // On a live book the bound, not the percentile, sets the span: it bound
   // in every sample of the recorded fixture and the bundled replay
   // (measured 2026-09-23), about 320 ticks either side, which puts the
-  // camera near 1.1 px/tick and rows near 1 CSS px. The ~7px rows above are
+  // camera near 1.1 px/tick and rows at their 2 px floor. The ~7px rows above are
   // the understudy's. How heavy a live row should be is an open design
   // question (price grouping), not a constant to retune here.
   //
@@ -174,6 +174,8 @@ export function packFrame(
   f32[Header.InstanceCount] = instances;
   f32[Header.BestBidTick] = bestBid ?? 0;
   f32[Header.BestAskTick] = bestAsk ?? 0;
+  f32[Header.BestBidTickLo] = (bestBid ?? 0) - Math.fround(bestBid ?? 0);
+  f32[Header.BestAskTickLo] = (bestAsk ?? 0) - Math.fround(bestAsk ?? 0);
   f32[Header.MidTick] = bestBid !== undefined && bestAsk !== undefined ? (bestBid + bestAsk) / 2 : 0;
   f32[Header.SpreadTicks] = bestBid !== undefined && bestAsk !== undefined ? bestAsk - bestBid : 0;
 

@@ -238,6 +238,11 @@ html, body {
   backdrop-filter: blur(3px);
   z-index: 10;
   overflow-y: auto;
+  /* One finger scrolls the text; a pinch would zoom the whole page, and
+   * nothing on the page can zoom it back. */
+  touch-action: pan-y;
+  /* It takes the focus only so that the keys scroll it. */
+  outline: none;
 }
 .explainer.open { display: block; }
 .explainer-panel {

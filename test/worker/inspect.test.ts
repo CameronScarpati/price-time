@@ -1,3 +1,4 @@
+import * as fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NIL } from "../../src/engine/store";
 import { Side } from "../../src/engine/types";
@@ -97,6 +98,73 @@ describe("inspector probe (worker)", () => {
     const last = orders[orders.length - 1]!;
     expect(p.inspect([Side.Ask], tick, 0, total + 500, 1000)?.id).toBe(last.id);
     expect(p.inspect([Side.Ask], tick, 0, total + 1500, 1000)).toBeNull();
+  });
+});
+
+describe("inspector probe over the whole book", () => {
+  /** Every tick within reach, nearest first: what the search is defined as. */
+  function tickByTick(p: Pipeline, args: Parameters<Pipeline["inspect"]>): number | null {
+    const [sides, tickAt, reach, cum, slop, tickMin = 1, tickMax = Infinity] = args;
+    const ticks: number[] = [];
+    for (let t = Math.ceil(tickAt - reach); t <= tickAt + reach; t++) {
+      if (t >= tickMin && t <= tickMax) ticks.push(t);
+    }
+    ticks.sort((a, b) => Math.abs(a - tickAt) - Math.abs(b - tickAt) || b - a);
+    for (const t of ticks) {
+      for (const side of sides) {
+        const found = p.inspect([side], t, 0, cum, slop);
+        if (found !== null) return found.id;
+      }
+    }
+    return null;
+  }
+
+  it("finds the order a tick-by-tick search finds", () => {
+    const { p, engine } = started();
+    const best = engine.bids.bestTick()!;
+    fc.assert(
+      fc.property(
+        fc.constantFrom([Side.Bid], [Side.Ask], [Side.Bid, Side.Ask]),
+        fc.integer({ min: -240, max: 240 }),
+        fc.double({ min: 0, max: 60, noNaN: true }),
+        fc.integer({ min: 0, max: 60_000_000 }),
+        fc.integer({ min: 0, max: 2_000_000 }),
+        fc.integer({ min: -60, max: 60 }),
+        fc.integer({ min: 0, max: 120 }),
+        (sides, quarters, reach, cum, slop, from, span) => {
+          const at = best + quarters / 4;
+          const args: Parameters<Pipeline["inspect"]> = [
+            sides,
+            at,
+            reach,
+            cum,
+            slop,
+            best + from,
+            best + from + span,
+          ];
+          expect(p.inspect(...args)?.id ?? null).toBe(tickByTick(p, args));
+        },
+      ),
+      { numRuns: 2_000 },
+    );
+  });
+
+  it("answers at once when a pixel holds millions of ticks", () => {
+    // A real book, a cent to $484M, drawn on one screen.
+    const { p } = started();
+    const view: LayoutParams = {
+      viewW: 1440,
+      viewH: 860,
+      centerTick: 24_200_000_000,
+      pxPerTick: 1.4e-8,
+      pxPerSat: 1e-9,
+      seamX: 720,
+      layout: 0,
+    };
+    const startMs = performance.now();
+    const hit = hitTest(700, 770, view, 6_500_000, 6_500_100, 6)!;
+    p.inspect(hit.sides, hit.tickAt, hit.reachTicks, hit.cumSats, hit.satsSlop, hit.tickMin, hit.tickMax);
+    expect(performance.now() - startMs).toBeLessThan(50);
   });
 });
 

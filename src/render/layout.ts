@@ -95,11 +95,15 @@ export function rowHalfPx(pxPerTick: number): number {
   return rowH / 2;
 }
 
+/** A drawn row's height in CSS px: a whole number of device pixels. */
+export function drawnRowHeight(pxPerTick: number, dpr: number): number {
+  return Math.max(Math.floor(rowHalfPx(pxPerTick) * 2 * dpr + 0.5), 1) / dpr;
+}
+
 /** The top and bottom edge, in CSS px, of the row cells.ts draws centred at
- * `y`: the height rounded to whole device pixels, then both edges snapped to
- * the device grid, never zero tall. */
+ * `y`: both snapped to the device grid, never zero tall. */
 export function drawnRowSpan(y: number, pxPerTick: number, dpr: number): { top: number; bottom: number } {
-  const rowH = Math.max(Math.floor(rowHalfPx(pxPerTick) * 2 * dpr + 0.5), 1) / dpr;
+  const rowH = drawnRowHeight(pxPerTick, dpr);
   const top = Math.floor((y - rowH * 0.5) * dpr + 0.5) / dpr;
   let bottom = Math.floor((y + rowH * 0.5) * dpr + 0.5) / dpr;
   if (bottom === top) bottom = top + 1 / dpr;
@@ -116,7 +120,7 @@ export function yToTick(y: number, p: LayoutParams): number {
 
 /**
  * How far a pointer may land from a drawn cell and still pick it, in CSS px.
- * On the live frame a row is about one pixel tall, so a lookup that asked for
+ * On the live frame a row is two pixels tall, so a lookup that asked for
  * the exact row and the exact order under the pointer opened the inspector
  * on almost nothing a viewer aimed at. A finger covers more than a cursor.
  */
@@ -212,13 +216,19 @@ function visibleTicks(
   const dpr = p.dpr ?? 1;
   const ppt = p.pxPerTick;
   const y = (t: number): number => (p.centerTick - t) * ppt + centerY;
-  // Start a pixel outside any row that could qualify, then step inward to
-  // the first that does. The step count is a pixel's worth of ticks, at
-  // most about 1,250 at the widest zoom.
-  const outPx = rowHalfPx(ppt) + 1;
-  let tickMax = Math.ceil(p.centerTick + (centerY + outPx) / ppt);
-  while (drawnRowSpan(y(tickMax), ppt, dpr).bottom <= 0) tickMax--;
-  let tickMin = Math.floor(p.centerTick - (bandTop + outPx - centerY) / ppt);
-  while (drawnRowSpan(y(tickMin), ppt, dpr).top + 0.5 / dpr >= bandTop) tickMin++;
+  const reachesIn = (t: number): boolean => drawnRowSpan(y(t), ppt, dpr).bottom > 0;
+  const clearsBand = (t: number): boolean => drawnRowSpan(y(t), ppt, dpr).top + 0.5 / dpr < bandTop;
+  // Both snapped edges solved for the row's centre, then corrected by the
+  // step that rounding can be off by. Never a search: zoomed out to the whole
+  // book a single pixel holds millions of ticks.
+  const half = drawnRowHeight(ppt, dpr) / 2;
+  const highestY = 0.5 / dpr - half;
+  const lowestY = half + (Math.ceil(bandTop * dpr - 0.5) - 0.5) / dpr;
+  let tickMax = Math.floor(p.centerTick + (centerY - highestY) / ppt);
+  while (reachesIn(tickMax + 1)) tickMax++;
+  while (!reachesIn(tickMax)) tickMax--;
+  let tickMin = Math.ceil(p.centerTick + (centerY - lowestY) / ppt);
+  while (clearsBand(tickMin - 1)) tickMin--;
+  while (!clearsBand(tickMin)) tickMin++;
   return { tickMin: Math.max(1, tickMin), tickMax };
 }

@@ -62,6 +62,12 @@ describe("chromeFadeAlpha", () => {
 const TAPE_ROW_PX = 17.25;
 let tapeClipPx = 241.2;
 
+/** What has the focus, and every key handler the page registered. */
+const page: { activeElement: FakeNode | null; keys: ((e: unknown) => void)[] } = {
+  activeElement: null,
+  keys: [],
+};
+
 class FakeNode {
   className = "";
   textContent = "";
@@ -74,6 +80,10 @@ class FakeNode {
   target = "";
   rel = "";
   offsetWidth = 0;
+  tabIndex = 0;
+  focus(): void {
+    page.activeElement = this;
+  }
   readonly style: Record<string, string> = {};
   readonly dataset: Record<string, string> = {};
   readonly children: FakeNode[] = [];
@@ -132,13 +142,22 @@ let clock = 0;
 const windowListeners = new Map<string, () => void>();
 
 function stubDom(reduced = false): void {
+  page.activeElement = null;
+  page.keys = [];
+  vi.stubGlobal("HTMLButtonElement", class {});
   vi.stubGlobal("document", {
+    get activeElement() {
+      return page.activeElement;
+    },
     createElement: () => new FakeNode(),
     createTextNode: () => new FakeNode(),
   });
   windowListeners.clear();
   vi.stubGlobal("window", {
-    addEventListener: (type: string, fn: () => void) => windowListeners.set(type, fn),
+    addEventListener: (type: string, fn: () => void) => {
+      if (type === "keydown") page.keys.push(fn);
+      windowListeners.set(type, fn);
+    },
   });
   vi.stubGlobal("matchMedia", (q: string) => ({ matches: reduced && q.includes("reduced-motion") }));
 }
@@ -392,10 +411,79 @@ describe("Ui inspector", () => {
     const prices = inspector.children.filter((c) => c.className === "inspector-price");
     expect(prices[prices.length - 1]!.textContent).toBe("1 BTC offer @ $10.01");
 
+    // The view moves: the box goes, and an answer still on its way does not
+    // bring it back.
+    ui.inspectAt(410, 392);
+    const late = lastAsk();
+    ui.closeInspector();
+    expect(inspector.style.opacity).toBe("0");
+    reply(late.token, order(2, Side.Ask, 1001));
+    expect(inspector.style.opacity).toBe("0");
+
+    ui.inspectAt(410, 392);
+    reply(lastAsk().token, order(2, Side.Ask, 1001));
     // From here the re-check follows the offer.
     clock = 1500;
     ui.onMeta(meta(null));
     expect(posted[posted.length - 1]).toMatchObject({ type: "watch", id: 2 });
+  });
+});
+
+describe("Ui keys and the explainer", () => {
+  const press = (key: string, more: { repeat?: boolean } = {}): boolean => {
+    let prevented = false;
+    for (const fn of page.keys) {
+      fn({
+        key,
+        repeat: false,
+        target: page.activeElement,
+        preventDefault: () => (prevented = true),
+        ...more,
+      });
+    }
+    return prevented;
+  };
+
+  it("pauses once per press of Space, however long it is held", () => {
+    const { root } = makeUi();
+    const button = root.find("control-button");
+    expect(button.textContent).toBe("pause");
+    expect(press(" ")).toBe(true);
+    expect(button.textContent).toBe("resume");
+    expect(press(" ", { repeat: true })).toBe(true);
+    expect(button.textContent).toBe("resume");
+    press(" ");
+    expect(button.textContent).toBe("pause");
+  });
+
+  it("gives the explainer the keys while it is open, and then gives them back", () => {
+    const { ui, root } = makeUi();
+    const before = root.find("follow-chip");
+    before.focus();
+    press("?");
+    expect(ui.explainerOpen()).toBe(true);
+    expect(page.activeElement).toBe(root.find("explainer"));
+    // Space scrolls the text, so the browser must have it.
+    expect(press(" ")).toBe(false);
+    expect(root.find("control-button").textContent).toBe("pause");
+    press("?");
+    press("Escape");
+    expect(ui.explainerOpen()).toBe(false);
+    expect(page.activeElement).toBe(before);
+  });
+
+  it("discloses what the picture leaves out or draws at a limit", () => {
+    const text: string[] = [];
+    const read = (node: FakeNode): void => {
+      text.push(node.textContent);
+      node.children.forEach(read);
+    };
+    read(makeUi().root.find("explainer"));
+    const all = text.join(" ");
+    expect(all).toMatch(/Hidden orders are not in the feed/);
+    expect(all).toMatch(/smallest and the largest are drawn at a limit/);
+    expect(all).toMatch(/Violet is a forced liquidation/);
+    expect(all).not.toMatch(/center line/);
   });
 });
 
@@ -432,6 +520,23 @@ describe("Ui tape", () => {
     // 13 rows end at 224.25px; the 14th ends at 241.5, 0.3px past a 241.2
     // clip. A whole-pixel check (241 <= 241) kept it and sheared its glyphs.
     expect(root.find("tape-list").children.length).toBe(13);
+  });
+
+  it("shows a second trade of the same millisecond", () => {
+    const { ui, root } = makeUi();
+    ui.engage();
+    ui.chromeAlpha();
+    clock = CHROME_FADE_MS;
+    ui.chromeAlpha();
+    const rows = () => root.find("tape-list").children.length;
+    const [first, second] = [prints[0], { ...prints[0], tick: prints[0].tick + 1 }];
+    ui.onMeta(meta(null, [first]));
+    expect(rows()).toBe(1);
+    ui.onMeta(meta(null, [first, second]));
+    expect(rows()).toBe(2);
+    // At its full length the tape changes without growing.
+    ui.onMeta(meta(null, [second, { ...second, sats: 5 }]));
+    expect(root.find("tape-list").children[0].children[2].textContent).toBe("0.00000005 BTC");
   });
 
   it("refits on resize even while the chrome is hidden", () => {

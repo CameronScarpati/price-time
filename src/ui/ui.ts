@@ -84,6 +84,7 @@ export class Ui {
   private lastNarration = "";
   private lastNarrationAt = 0;
   private inspectToken = 0;
+  private focusBefore: HTMLElement | null = null;
   /** Order id the open inspector describes; revalidated against the book so
    * the box closes the moment its order fills or cancels. */
   private watchedId: number | null = null;
@@ -268,9 +269,9 @@ export class Ui {
       this.narrator.textContent = meta.narration;
     }
 
-    // A resize voids the fit (lastTapeStamp -1): rebuild at once, hidden or
+    // A resize voids the fit (shownTape null): rebuild at once, hidden or
     // not, so the frame the chrome fades back in on already ends whole.
-    if (this.alpha > 0.05 || this.lastTapeStamp === -1) this.renderTape(meta);
+    if (this.alpha > 0.05 || this.shownTape === null) this.renderTape(meta);
     if (this.showHud) this.renderHud(meta);
 
     // While the inspector is open, re-resolve its order against the live
@@ -301,7 +302,7 @@ export class Ui {
     window.addEventListener("focusin", () => this.engage());
     // A resize moves the tape's fit: rebuild it on the next frame.
     window.addEventListener("resize", () => {
-      this.lastTapeStamp = -1;
+      this.shownTape = null;
     });
   }
 
@@ -310,9 +311,9 @@ export class Ui {
    * integrate a HELD key into accelerating motion. */
   private wireKeyboard(): void {
     window.addEventListener("keydown", (e) => {
-      if (e.key === " " && !(e.target instanceof HTMLButtonElement)) {
+      if (e.key === " " && !this.explainerOpen() && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
-        this.togglePause();
+        if (!e.repeat) this.togglePause();
       } else if (e.key === "?") {
         this.toggleExplainer(true);
       } else if (e.key === "Escape") {
@@ -340,8 +341,7 @@ export class Ui {
     if (hit === null) {
       // Bump the token so an in-flight reply can't resurrect the box after
       // the pointer has already left the field.
-      this.inspectToken++;
-      this.hideInspector();
+      this.closeInspector();
       return;
     }
     // Stop re-resolving the order the box showed before: a watch sent while
@@ -362,6 +362,13 @@ export class Ui {
     });
     this.inspector.style.left = `${Math.min(clientX + 14, innerWidth - 260)}px`;
     this.inspector.style.top = `${Math.min(clientY + 14, innerHeight - 90)}px`;
+  }
+
+  /** The view has moved under the box: the order it describes is no longer
+   * where the box points. */
+  closeInspector(): void {
+    this.inspectToken++;
+    this.hideInspector();
   }
 
   private hideInspector(): void {
@@ -408,12 +415,17 @@ export class Ui {
 
   // ------------------------------------------------------------------- tape
 
-  private lastTapeStamp = -1;
+  /** What the tape shows, told by its newest row and its length; null asks for
+   * a refit. */
+  private shownTape: string | null = null;
 
   private renderTape(meta: FrameMeta): void {
-    const stamp = meta.tape.length > 0 ? meta.tape[meta.tape.length - 1].atMs : 0;
-    if (stamp === this.lastTapeStamp) return;
-    this.lastTapeStamp = stamp;
+    // A sweep prints several rows inside one millisecond, so the time alone
+    // does not tell a new row.
+    const newest = meta.tape.at(-1);
+    const tape = `${meta.tape.length} ${newest?.atMs} ${newest?.tick} ${newest?.sats}`;
+    if (tape === this.shownTape) return;
+    this.shownTape = tape;
     this.tapeList.innerHTML = "";
     for (let i = meta.tape.length - 1; i >= 0; i--) {
       const t = meta.tape[i];
@@ -466,6 +478,7 @@ export class Ui {
     const overlay = el("div", "explainer", root);
     overlay.setAttribute("role", "dialog");
     overlay.setAttribute("aria-label", "About this piece");
+    overlay.tabIndex = -1;
     const panel = el("div", "explainer-panel", overlay);
     const close = el("button", "control-button explainer-close", panel, "close");
     close.addEventListener("click", () => this.toggleExplainer(false));
@@ -489,16 +502,19 @@ export class Ui {
       "The queue is the point",
       "At every price, orders wait in line: first to arrive, first to trade. That line is " +
         "usually invisible: most market data adds the queue up into a single number. Here each " +
-        "order keeps its place: cells near the center line are next to trade, cells at the tail " +
-        "may wait hours. Brightness is age: a new order holds its full color for about a " +
+        "order keeps its place: cells at the front of the line are next to trade, cells at the " +
+        "tail may wait hours. The line starts at the center on a wide screen and at the left " +
+        "edge on a phone. Brightness is age: a new order holds its full color for about a " +
         "minute, then slowly dims as it waits. " +
-        "Tap any cell to see its position, how much is ahead of it, and how long it has waited.",
+        "Tap any cell to see its position, how much is ahead of it, and how long it has waited. " +
+        "A cell is as long as its order is large, but the smallest and the largest are drawn " +
+        "at a limit. Violet is a forced liquidation.",
     );
     section(
       "What to watch for",
       "Most quotes are withdrawn, not filled. The constant flicker is quoting machines " +
         "changing their minds hundreds of times a minute. A trade has no mark of its own: it " +
-        "is the queue at the center line getting shorter, cells vanishing from the front of " +
+        "is the queue at the best price getting shorter, cells vanishing from the front of " +
         "the line where they were next to trade. A sweep is several prices emptying in a row, " +
         "one large order eating through them, and afterwards the market simply is somewhere " +
         "else. Then watch the hole refill: that is liquidity healing. At rest the frame " +
@@ -521,7 +537,8 @@ export class Ui {
       "Is it real?",
       "Yes, with one honest caveat. The order flow is Bitstamp's public feed, reconstructed " +
         "through a matching engine built for this piece, so at rare margins its matches can " +
-        "differ from the venue's own. The label at the bottom always says what you are seeing: " +
+        "differ from the venue's own. Hidden orders are not in the feed, so this is not the " +
+        "whole market. The label at the bottom always says what you are seeing: " +
         "live, replay of a recording, or simulated (when the feed drops, synthetic traders " +
         "seeded from the last real book keep the market breathing until it returns). Nothing " +
         "on screen is decoration: every mark is caused by an order event.",
@@ -546,8 +563,18 @@ export class Ui {
   }
 
   private toggleExplainer(open: boolean): void {
+    if (open === this.explainerOpen()) return;
     this.explainer.classList.toggle("open", open);
-    if (open) this.engage();
+    if (open) {
+      this.engage();
+      // Focused, the panel scrolls by keyboard. What had the focus gets it
+      // back.
+      this.focusBefore = document.activeElement as HTMLElement | null;
+      this.explainer.focus();
+    } else {
+      this.focusBefore?.focus();
+      this.focusBefore = null;
+    }
   }
 
   fatal(message: string): void {

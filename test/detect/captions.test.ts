@@ -13,6 +13,43 @@ afterEach(closeRig);
 
 const FRAME_MS = 16;
 
+describe("the spoken sentence", () => {
+  const book: BookGlance = {
+    midTick: 6_394_000,
+    spreadTicks: 200,
+    bidDepthNearSats: 300_000_000,
+    askDepthNearSats: 100_000_000,
+    lastTradeTick: null,
+  };
+  const sweep: EngineEvent[] = [0, 1, 2, 3].map((i) => ({
+    kind: "trade",
+    makerId: i,
+    takerId: null,
+    aggressor: Side.Ask,
+    tick: 6_393_900 - i,
+    sats: 50_000_000,
+    makerRemaining: 0,
+    liquidation: false,
+    seq: i,
+  }));
+
+  it("gives prices in dollars, and leads with a new caption for a while", () => {
+    const detectors = new Detectors();
+    detectors.glance(book, 0);
+    expect(detectors.narrate(book, 2)).toBe("spread $2.00, bids stacked 3 to 1");
+    detectors.observe(sweep, 1_000);
+    detectors.glance(book, 2_000);
+    const caption = detectors.currentCaption()!.text;
+    expect(caption).toMatch(/swept/);
+    // Four seconds may pass between two spoken sentences.
+    detectors.glance(book, 6_000);
+    const plain = "spread $2.00, bids stacked 3 to 1, last trade $63938.97";
+    expect(detectors.narrate(book, 2)).toBe(`${caption}; ${plain}`);
+    detectors.glance(book, 12_000);
+    expect(detectors.narrate(book, 2)).toBe(plain);
+  });
+});
+
 describe("cancel-storm caption", () => {
   const quiet: BookGlance = {
     midTick: 6_394_000,

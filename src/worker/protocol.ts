@@ -44,7 +44,7 @@ export const Header = {
   InstanceCount: 0,
   BestBidTick: 1,
   BestAskTick: 2,
-  /** 0 when either side is empty. */
+  /** 0 when either side is empty. A half tick is exact only below 2^23. */
   MidTick: 3,
   SpreadTicks: 4,
   BidDepthNearSats: 5,
@@ -70,6 +70,10 @@ export const Header = {
    * rounding. */
   LoTickLo: 12,
   HiTickLo: 13,
+  /** The same for the best bid and best ask, whose odd ticks float32 cannot
+   * hold above 2^24 ($167,772.16). */
+  BestBidTickLo: 14,
+  BestAskTickLo: 15,
   /** Which book state this buffer holds. The worker stamps it; on the next
    * request it compares the stamp against the live book and re-packs only if
    * they differ, so a buffer that is still correct is returned untouched.
