@@ -6,7 +6,7 @@ import type { CaptureRecord } from "../../src/sources/replay/format";
 import { ReplaySource } from "../../src/sources/replay/player";
 import {
   BEST_BID, DEEP_BID, closeRig, openRig, orderMessage, snapshotOf, type VenueOrder,
-} from "./harness";
+} from "../harness";
 
 /** The live source's connections and its seeding. */
 

@@ -4,7 +4,7 @@ import { gunzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { Detectors, type BookGlance } from "../../src/detect/detectors";
 import { Side, type EngineEvent } from "../../src/engine/types";
-import { closeRig, openRig } from "./harness";
+import { closeRig, openRig } from "../harness";
 
 /** Captions state facts about the market, so each number and each "usual"
  * in them has to be one. */

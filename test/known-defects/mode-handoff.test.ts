@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Side } from "../../src/engine/types";
 import {
   BEST_ASK, BEST_BID, DEEP_BID, closeRig, openRig, orderMessage, snapshotOf, type VenueOrder,
-} from "./harness";
+} from "../harness";
 
 /** One source hands the stage to another: what belonged to the old one must
  * not be shown as the new one's, and nothing streams for nobody. */

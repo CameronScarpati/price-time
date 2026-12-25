@@ -4,15 +4,17 @@ import type { RawMessage, RawOrderMessage, RawSnapshot } from "./messages";
 import { normalizeOrderMessage, normalizeSnapshot, normalizeTradeMessage } from "./normalize";
 import type { Instrument } from "./normalize";
 import { parseDecimal } from "./decimal";
-import { TopOfBookHistory } from "./asof";
+import { TopOfBookHistory, type TopOfBook } from "./asof";
 import { firstOrderMicro, snapshotCoversStream } from "./coverage";
 
 export interface LiveSourceConfig {
   instrument: Instrument;
   wsUrl?: string;
   restBase?: string;
-  /** Local top of book, for the divergence guard (defense in depth). */
-  localTopOfBook?: () => { bidTick: number; askTick: number } | null;
+  /** Local top of book, for the divergence guard (defense in depth): null
+   * while a side is empty, undefined while the local book is held at an
+   * earlier moment than the stream and so says nothing about it. */
+  localTopOfBook?: () => TopOfBook | null | undefined;
   divergenceIntervalMs?: number;
   divergenceToleranceTicks?: number;
 }
@@ -47,7 +49,7 @@ export class BitstampLiveSource implements FlowSource {
   private readonly instrument: Instrument;
   private readonly wsUrl: string;
   private readonly restBase: string;
-  private readonly localTopOfBook: (() => { bidTick: number; askTick: number } | null) | undefined;
+  private readonly localTopOfBook: LiveSourceConfig["localTopOfBook"];
   private readonly divergenceIntervalMs: number;
   private readonly divergenceToleranceTicks: number;
 
@@ -117,9 +119,15 @@ export class BitstampLiveSource implements FlowSource {
     this.sink?.(event);
     // The sink applies a command before it returns, so the local top of
     // book read here is the book after this message.
-    if (event.type === "command" && this.localTopOfBook && "micro" in event.cmd) {
-      this.topHistory.record(event.cmd.micro, this.localTopOfBook());
-    }
+    if (event.type === "command" && "micro" in event.cmd) this.recordTop(event.cmd.micro);
+  }
+
+  private recordTop(micro: number): void {
+    const top = this.localTopOfBook?.();
+    // Held back, this message did not reach the local book, and no earlier
+    // entry stands for the moments since: the record starts over.
+    if (top === undefined) this.topHistory.clear();
+    else this.topHistory.record(micro, top);
   }
 
   private clearTimers(): void {
@@ -229,7 +237,7 @@ export class BitstampLiveSource implements FlowSource {
       type: "command",
       cmd: { kind: "seed", orders: normalizeSnapshot(snapshot, this.instrument) },
     });
-    if (this.localTopOfBook) this.topHistory.record(snapMicro, this.localTopOfBook());
+    this.recordTop(snapMicro);
     // Drain the buffer on top of the seed. Idempotent apply makes overlap
     // harmless in one direction only — the other direction is a trap: if the
     // socket lags the snapshot (slow tab, congested path), the buffer holds

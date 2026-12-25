@@ -1,10 +1,10 @@
 import { vi } from "vitest";
-import type { Engine } from "../../src/engine/engine";
-import { Side } from "../../src/engine/types";
-import type { BitstampLiveSource } from "../../src/sources/bitstamp/live";
-import type { SourceKind } from "../../src/sources/source";
-import { Pipeline } from "../../src/worker/pipeline";
-import { FRAME_BYTES, type FrameMeta } from "../../src/worker/protocol";
+import type { Engine } from "../src/engine/engine";
+import { Side } from "../src/engine/types";
+import type { BitstampLiveSource } from "../src/sources/bitstamp/live";
+import type { SourceKind } from "../src/sources/source";
+import { Pipeline } from "../src/worker/pipeline";
+import { FRAME_BYTES, type FrameMeta } from "../src/worker/protocol";
 
 /**
  * A whole pipeline against a fake venue on a fake clock. The venue keeps its

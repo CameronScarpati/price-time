@@ -1,6 +1,6 @@
 import { Engine } from "../engine/engine";
 import { NIL } from "../engine/store";
-import { Side, type EngineEvent, type SeedOrder } from "../engine/types";
+import { Side, type EngineEvent, type MatchAuthority, type SeedOrder } from "../engine/types";
 import { Detectors, type BookGlance } from "../detect/detectors";
 import { BitstampLiveSource } from "../sources/bitstamp/live";
 import { BTCUSD } from "../sources/bitstamp/normalize";
@@ -127,15 +127,32 @@ export class Pipeline {
   // Sources and the degradation ladder.
   // -------------------------------------------------------------------------
 
-  private startLive(): void {
-    this.mode = "live";
-    this.engine = new Engine("external");
+  /** Whether the frame shows an earlier moment than the stream has reached:
+   * paused, or still catching up. The book is then not the venue's present
+   * one, so nothing may judge it against the present or replace it. */
+  private get holding(): boolean {
+    return this.paused || this.pauseQueue.length > 0;
+  }
+
+  /** A new engine for a new source. What is still buffered was addressed to
+   * the old engine and dies with it. */
+  private replaceEngine(authority: MatchAuthority): void {
+    this.engine = new Engine(authority);
+    this.pauseQueue = [];
     this.invalidateFrame();
+  }
+
+  private startLive(): void {
+    // A held frame keeps its book: live's seed joins the buffer behind what
+    // is already there, and replaces the book when playback reaches it.
+    if (this.mode !== "live" || !this.holding) this.replaceEngine("external");
+    this.mode = "live";
     this.live = new BitstampLiveSource({
       instrument: BTCUSD,
       ...(this.wsUrl !== undefined ? { wsUrl: this.wsUrl } : {}),
       ...(this.restBase !== undefined ? { restBase: this.restBase } : {}),
       localTopOfBook: () => {
+        if (this.holding) return undefined;
         const bidTick = this.engine.bestBid();
         const askTick = this.engine.bestAsk();
         return bidTick === undefined || askTick === undefined ? null : { bidTick, askTick };
@@ -149,8 +166,7 @@ export class Pipeline {
     const from = this.mode;
     this.mode = "synthetic";
     this.syntheticSeededFromLive = seedBook.length > 0;
-    this.engine = new Engine("internal");
-    this.invalidateFrame();
+    this.replaceEngine("internal");
     this.restedAtMs.clear();
     const startMicro = Date.now() * 1000;
     this.synthCursorMicro = startMicro;
@@ -169,10 +185,10 @@ export class Pipeline {
     try {
       const records = await loadCapture(url);
       this.mode = "replay";
-      this.engine = new Engine("external");
-      this.invalidateFrame();
+      this.replaceEngine("external");
       this.restedAtMs.clear();
       this.replay = new ReplaySource(records, BTCUSD);
+      if (this.paused) this.replay.pause();
       this.replay.start((event) => this.onSourceEvent("replay", event));
     } catch {
       // No capture reachable: the understudy carries the piece alone.
@@ -189,7 +205,7 @@ export class Pipeline {
       this.onStatus(from, event);
       return;
     }
-    if (this.paused || this.pauseQueue.length > 0) {
+    if (this.holding) {
       this.pauseQueue.push({ event, atMs: Date.now() });
       return;
     }
@@ -302,8 +318,9 @@ export class Pipeline {
     // for seconds means the reconstruction is wrong (a phantom order
     // survived somewhere), and wrong books are discarded, never patched.
     // This heals in ~8s what the 30s-cadence divergence guard would take up
-    // to a minute to catch.
-    if (this.mode === "live") {
+    // to a minute to catch. A held book is not judged: what would uncross it
+    // may be waiting in the buffer.
+    if (this.mode === "live" && !this.holding) {
       const bid = this.engine.bestBid();
       const ask = this.engine.bestAsk();
       if (bid !== undefined && ask !== undefined && bid >= ask) {
@@ -315,6 +332,8 @@ export class Pipeline {
       } else {
         this.crossedSinceMs = null;
       }
+    } else {
+      this.crossedSinceMs = null;
     }
 
     if (this.mode === "synthetic" && !this.paused && this.synthetic !== null) {
@@ -325,15 +344,23 @@ export class Pipeline {
     // Catch-up: drain the pause buffer at a labeled multiple of real time.
     if (!this.paused && this.pauseQueue.length > 0) {
       this.catchUpCursorMs += dtMs * CATCH_UP_SPEED;
+      // A seed is the first word after a break in the stream. Nothing was
+      // received between it and the message before it, so there is nothing
+      // to play back and no reason to wait the break out.
+      const { event, atMs } = this.pauseQueue[0];
+      if (event.type === "command" && event.cmd.kind === "seed") {
+        this.catchUpCursorMs = Math.max(this.catchUpCursorMs, atMs);
+      }
       while (this.pauseQueue.length > 0 && this.pauseQueue[0].atMs <= this.catchUpCursorMs) {
         this.applyEvent(this.pauseQueue.shift()!.event);
       }
     }
 
     // Watchdog: live has been away too long — the understudy steps in,
-    // continuing from the last good book so nothing on screen jumps.
+    // continuing from the last good book so nothing on screen jumps. That
+    // book is only reached once everything buffered has been played.
     if (
-      this.configMode === "auto" && this.mode === "live" &&
+      this.configMode === "auto" && this.mode === "live" && !this.holding &&
       this.liveDownSinceMs !== null && nowMs - this.liveDownSinceMs > LIVE_GRACE_MS
     ) {
       const book = this.exportBook();
@@ -362,6 +389,12 @@ export class Pipeline {
       probe.start((event) => {
         probeEvents.push(event);
         if (event.type === "status" && event.status.phase === "flowing") {
+          if (this.paused) {
+            // The paused frame keeps its book. Ask again later.
+            probe.stop();
+            this.retryLiveSoon();
+            return;
+          }
           // Hand the stage back to the real market.
           this.synthetic?.stop();
           this.synthetic = null;
@@ -457,7 +490,9 @@ export class Pipeline {
     }
 
     const glance = this.glance();
-    this.detectors.glance(glance, nowMs);
+    // A paused frame shows the detectors nothing: with the messages held
+    // back, a busy market would look like one that had gone quiet.
+    if (!this.paused) this.detectors.glance(glance, nowMs);
 
     this.msgWindow = this.msgWindow.filter((t) => nowMs - t < 5_000);
     const meta: FrameMeta = {

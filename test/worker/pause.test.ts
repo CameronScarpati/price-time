@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { Side } from "../../src/engine/types";
-import { BEST_ASK, BEST_BID, DEEP_BID, closeRig, openRig } from "./harness";
+import {
+  BEST_ASK, BEST_BID, DEEP_BID, closeRig, openRig, orderMessage, snapshotOf, type VenueOrder,
+} from "../harness";
 
 /** Pausing stops the looking, never the market: the paused frame holds, and
  * what the venue did meanwhile is applied afterwards as it happened. */
@@ -34,9 +36,59 @@ describe("pause while the feed goes down", () => {
     expect(seen.errors).toBe(0);
   });
 
-  // src/worker/pipeline.ts:329 (also 148, 192, 335): the watchdog ignores the pause, so the understudy replaces the held book and the buffered live commands then throw in its internal engine.
-  it.fails("the paused frame keeps its book, and resuming raises no error", async () => {
+  it("the paused frame keeps its book, and resuming raises no error", async () => {
     expect(await outage(true, 3_500)).toEqual({ before: 20, held: 20, errors: 0 });
+  });
+});
+
+describe("a source that changes behind a paused frame", () => {
+  it("keeps the simulated book while live recovers, and hands over after resuming", async () => {
+    const rig = openRig();
+    rig.pipeline.start("auto", 1);
+    await rig.run(1_000);
+    rig.venue.goDown();
+    await rig.runUntil(() => rig.mode === "synthetic", 10_000);
+    rig.pipeline.pause();
+    const held = rig.frame().stats.orders;
+    rig.venue.comeBack();
+    await rig.run(40_000);
+    expect(rig.frame()).toMatchObject({ mode: "synthetic", stats: { orders: held } });
+    rig.pipeline.resume();
+    await rig.runUntil(() => rig.mode === "live" && !rig.frame().degraded, 40_000);
+    expect(rig.frame().stats.orders).toBe(rig.venue.book.size);
+  });
+
+  it("plays what was buffered before the understudy takes over", async () => {
+    const rig = openRig();
+    rig.pipeline.start("auto", 1);
+    await rig.run(2_000);
+    rig.pipeline.pause();
+    const id = rig.venue.create(Side.Bid, DEEP_BID + 100);
+    await rig.run(20_000);
+    rig.venue.goDown();
+    await rig.run(5_000);
+    rig.pipeline.resume();
+    await rig.run(1_000);
+    expect(rig.frame()).toMatchObject({ mode: "live", clock: { state: "behind" } });
+    await rig.runUntil(() => rig.mode === "synthetic", 10_000);
+    expect(rig.internals.engine.store.idToSlot.has(id)).toBe(true);
+  });
+
+  it("a replay paused while it loads starts where it was paused", async () => {
+    const rig = openRig();
+    const deep: VenueOrder = { side: Side.Bid, tick: DEEP_BID, amount: "1.00000000" };
+    rig.venue.capture = [
+      { type: "msg", at: 0, data: orderMessage("order_created", 1, deep, Date.now(), 1) },
+      { type: "snapshot", at: 10, data: snapshotOf(new Map([[1, deep]]), Date.now() * 1000 + 10_321) },
+      { type: "msg", at: 5_000, data: orderMessage("order_deleted", 1, deep, Date.now() + 5_000, 2) },
+    ].map((record) => JSON.stringify(record)).join("\n");
+    rig.pipeline.start("replay", 1, "capture.jsonl");
+    rig.pipeline.pause();
+    await rig.idle(20_000);
+    expect(rig.frame()).toMatchObject({ mode: "replay", clock: { state: "paused" } });
+    rig.pipeline.resume();
+    await rig.idle(1_000);
+    expect(rig.frame()).toMatchObject({ mode: "replay", stats: { orders: 1 } });
   });
 });
 
@@ -62,8 +114,19 @@ describe("pause, then a hidden tab", () => {
     expect(await hideAndShow(false)).toEqual({ mode: "live", degraded: false, orders: 21, venueOrders: 21 });
   });
 
-  // src/worker/pipeline.ts:565: the reconnect after a hidden tab queues its seed behind messages from before the hide, so a frame labelled live shows an almost empty book.
-  it.fails("the book matches the venue three seconds after resuming", async () => {
+  it("the paused frame keeps its book when the tab returns", async () => {
+    const rig = openRig();
+    rig.pipeline.start("auto", 1);
+    await rig.run(2_000);
+    rig.pipeline.pause();
+    rig.pipeline.setHidden(true);
+    await rig.run(120_000);
+    rig.pipeline.setHidden(false);
+    await rig.run(1_000);
+    expect(rig.frame()).toMatchObject({ clock: { state: "paused" }, stats: { orders: 20 } });
+  });
+
+  it("the book matches the venue three seconds after resuming", async () => {
     expect(await hideAndShow(true)).toEqual({ mode: "live", degraded: false, orders: 21, venueOrders: 21 });
   });
 });
@@ -142,8 +205,7 @@ describe("book checks during a pause", () => {
       .toEqual({ guard: 0, watchdog: 0 });
   });
 
-  // src/worker/pipeline.ts:138 (also 306): the divergence guard and the crossed-book watchdog judge the frozen book against a market that moved on, and reseed a correct one.
-  it.fails("neither check reseeds while paused on a healthy feed", async () => {
+  it("neither check reseeds while paused on a healthy feed", async () => {
     expect({ guard: await touchMoves(true), watchdog: await crossedForOneMessage(true) })
       .toEqual({ guard: 0, watchdog: 0 });
   });
@@ -168,8 +230,7 @@ describe("captions during a pause", () => {
     expect(await quietCaptions(false)).toEqual([]);
   });
 
-  // src/worker/pipeline.ts:460: frames keep feeding the detectors while messages are held back, so a paused busy market is called quiet.
-  it.fails("a busy market is not called quiet because it is paused", async () => {
+  it("a busy market is not called quiet because it is paused", async () => {
     expect(await quietCaptions(true)).toEqual([]);
   });
 });
