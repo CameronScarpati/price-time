@@ -92,16 +92,18 @@ within one tick on 119 of 119 samples at the published book's own timestamp
 and 80 of 119 on arrival, with no rebuilds and zero gaps, and the 60-minute
 run matched on 352 of 354 at that timestamp, the two misses being 25 and 491
 ticks on the ask, and 113 of 354 on arrival, with no rebuilds and zero gaps.
-A run also fails if it lost samples: it must hold as many as its own pace
-allows, less five. Each sample costs a ten-second wait and the fetch after
-it, about 10.2 seconds in that hour, so 354 is the full count.
+A run passes with at least 98% of its samples within one tick, no gaps,
+fewer than five samples lost and few enough deletions of orders the book
+never held (the mark and its reasons are in `docs/reconstruction.md`). Each
+sample costs a ten-second wait and the fetch after it, about 10.2 seconds in
+that hour, so 354 is the full count.
 
 When the feed drops (venues go down, tabs go offline) the piece never shows
 a spinner. Synthetic traders seeded from the last real book and calibrated to
 its recent texture keep the market breathing, and the label at the bottom
 changes to say so *before* the first simulated pixel appears. There are three
 modes, always labeled: **live**, **replay** (a recorded real session, bundled,
-used when a device should not stream), and **simulated**.
+played only at `?mode=replay`), and **simulated**.
 
 ![The phone composition: price on the long axis, spread at thumb height](docs/images/phone-spine.png)
 *The phone gets its own composition, price down the long axis, the spread gap
@@ -141,10 +143,16 @@ final, byte-identical replays. `docs/design.md` holds every decision and its
 reasoning; `docs/brief.md` is the research it stands on.
 
 Performance, honestly: the worker packs the full ~8,700-order live book in
-0.873ms; shipped JS is about 31KB gzipped against a 150KB budget; book state
-coalesces to one repaint per frame while trade events are never dropped. The
-stated frame budget (p99 ≤ 16.7ms over a five-minute soak) is written for
-mid-range phones and **has not yet been measured on real phone hardware**.
+1.02ms (the median of five runs from 0.88 to 1.25ms, 2026-12-25, Node 22 on a
+4-core 2.3GHz Xeon cloud machine);
+shipped JS is about 32KB gzipped against a 150KB budget; book state
+coalesces to one repaint per frame while trade events are never dropped. Frame
+buffers are reused, but the worker still allocates while filling one: about
+12KB a frame on the simulated market and about 0.55MB on the full live book.
+The stated frame budget (p99 ≤ 16.7ms over a five-minute soak) is written for
+mid-range phones and **has not yet been measured on real phone hardware**. Nor
+have the budgets for time to first motion, JS heap, 10,000 cells at 60fps and
+2,000 events a second.
 This repo was built in an environment with software-rendered GL only, whose
 frame numbers would be meaningless to quote. The HUD (`?hud=1`) exists so
 that measurement is one tap away on a real device.

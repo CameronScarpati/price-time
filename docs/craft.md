@@ -52,14 +52,15 @@ frame in the worker; never derive or guess it renderer-side.
   (owner decision): the piece at rest is wordless.
 - The 600ms luminance dip on a mode transition — a designed announcement of a
   real mode change, with the label changing first.
-- Min-clamping cell length to 1.5px (dust must be visible) and clamping raster
-  length at ~1.25 viewports (a whale still reads "longer than the screen");
-  `minCellPx` and `maxCellPx` in `renderer.ts`.
-  Both are disclosed presentation of real sizes.
+- Min-clamping cell length to 1.5px (dust must be visible) and capping it at
+  1.25 viewport widths, with a fade over the capped cell's far 18% that says it
+  goes on (a whale still reads "longer than the screen"); `minCellPx` and
+  `maxCellPx` in `renderer.ts`. Both are disclosed presentation of real sizes.
 - Choosing the length SCALE from the size distribution — a scale is a lens.
   It may move, but every move re-lengthens every cell in the field, so it is
   taken once per book and then held (owner decision of 2026-09-23, as
-  relayed): a new book is the only reason to look again.
+  relayed): it is taken again only for a new book, for a new layout, or for a
+  new width in the phone layout.
 
 ### Worked examples — forbidden (each was tempting at some point)
 
@@ -108,7 +109,7 @@ flash of any kind. Not softened, not gated, not brief. Gone.
 
 ### What is actually animated now (the whole list)
 
-1. **The arrival ramp.** ~120ms alpha-in (from 0.3) via the age channel in
+1. **The arrival ramp.** 120ms (`ARRIVAL_RAMP_MS`) alpha-in (from 0.3) via the age channel in
    the cell shader, so a new cell does not pop into a field of settled ones.
    It is alpha only: an arrival is never brighter than its neighbors. A
    seeded order did not arrive, so it is packed past the ramp
@@ -117,7 +118,8 @@ flash of any kind. Not softened, not gated, not brief. Gone.
 2. **The camera's designed move.** 650ms smootherstep (`TRANSITION_MS`), centre and zoom
    together, fired only when the framing target (the middle of the range the
    mid has covered over the last 30s) has stayed past a tenth of the viewport
-   for half a second, or the committed zoom changes. Its endpoint is fixed
+   for half a second (`REFRAME_HOLD_MS`), the committed zoom changes, or the
+   viewer recenters. Its endpoint is fixed
    when it starts: it lands there and ends, and the deadband then decides
    afresh. A move that chased the live target reversed and, near its end,
    jumped the whole field 40 and 181 device px in single frames on a phone
@@ -127,12 +129,13 @@ flash of any kind. Not softened, not gated, not brief. Gone.
    restart it. A crossed pack (negative spread) is never a target.
 3. **The viewer's own motion.** Released pan, arrow-key travel, PageUp/Down
    leap: finite ease-out cubic, 160–480ms by distance, landing on the tick
-   grid. Zoom under the hand: an ease with a 180ms time constant that snaps
+   grid at 3 px a tick or more. A recenter starts the designed move of item 2.
+   Zoom under the hand: an ease with a 180ms time constant that snaps
    exactly onto its target within 0.1%, so it arrives.
 4. **The mode cross-fade.** 600ms sine luminance dip; the label changes
    first.
 5. **Chrome fades, all opacity only.** The chrome itself: a straight 200ms
-   line that lands exactly (`chromeFadeAlpha` in `ui.ts`), in on engagement,
+   line that lands exactly (`CHROME_FADE_MS`, `chromeFadeAlpha` in `ui.ts`), in on engagement,
    out after 4s idle. Inside it, a caption's own fade (in over ~0.36s, out
    over the last ~1.2s of 6s, no rise), shown only while the chrome is up.
    The follow chip (150ms) and the inspector (120ms).
@@ -237,8 +240,8 @@ move anything by as much as one device pixel.
   4.64 px/tick at 2.06 for good after a single sweep on the recorded fixture).
 - Length scale: no deadband and no move. It is committed once per book, on
   the first frame a two-sided book holds 24 orders (`LENGTH_SCALE_MIN_ORDERS`), as a cut, and then held
-  exactly. A new book (mode switch, reseed, reconnect, hidden tab) or a new
-  layout or width takes it again. Lengths only have to be right relative to
+  exactly. A new book (mode switch, reseed, reconnect, hidden tab), a new
+  layout, or a new width in the phone layout takes it again. Lengths only have to be right relative to
   each other, and a scale that followed the noisy median behind a 0.5
   deadband still re-lengthened every cell two or three times a minute at
   rest (measured: x0.41 to x1.55).
@@ -262,7 +265,7 @@ move anything by as much as one device pixel.
 
 backdrop (room gradient + vignette folded into ONE opaque fullscreen pass —
 it replaces the clear; every saved fullscreen pass is battery on a 3x 120Hz
-phone) → cells (soft 0.7px edge feather, chrome exclusion bands top/bottom).
+phone) → cells (edge feather of 0.8 device pixels, chrome exclusion bands top/bottom).
 That is the whole frame. Nothing draws between backdrop and cells, and
 nothing draws over the cells: the event sprite layer that used to sit there
 is deleted, and the spread gap is empty room whose breathing is carried by
@@ -270,8 +273,9 @@ the cells' edges alone.
 
 ### Color discipline
 
-Bids `#43AFF5` (blue), asks `#FFAA47` (amber), liquidation violet, background
-`#0A0E12` (deep ink, never pure black). Side is always position + hue, never
+Bids `#43AFF5` (blue), asks `#FFAA47` (amber), liquidation violet. The backdrop
+runs from `#0E141B` at the centre to `#080B0F` at the corners (deep ink, never
+pure black); `#0A0E12` is the page behind the canvas. Side is always position + hue, never
 hue alone (CVD). Age is luminance only. Do not add a third hue without a
 domain meaning and an explainer entry. White is never laid on the field as
 an event: white was the flash, and the arrival flare (which peaked at pure

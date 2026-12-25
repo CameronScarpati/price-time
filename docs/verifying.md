@@ -29,9 +29,10 @@ gzip budget.
 - Desktop viewport AND a narrow one (`node tools/screenshot.mjs <url> out 20`
   captures rest, engaged, and phone states headlessly).
 - `?hud=1`: frame percentiles, msg rate, order count, anomaly count (should be
-  0 or single digits in live mode), and `packs/s` — well under 60 on a quiet
-  market, or the unchanged-book skip has been broken by something deriving a
-  per-frame value into the packed frame.
+  0 or single digits in live mode), and `packs/s` — about 24 on
+  `?mode=synthetic&seed=42`, or the unchanged-book skip has been broken by
+  something deriving a per-frame value into the packed frame. The live feed
+  reads near 60 above roughly 100 messages a second.
 - `?mode=synthetic&seed=42`: deterministic run for before/after comparison.
 - In a sandboxed environment, live mode needs the relay:
   `node tools/dev-relay.mjs` + `?ws=ws://localhost:8975&rest=http://localhost:8975/api/v2`.
@@ -86,7 +87,7 @@ must not be quoted against the budgets.**
 p99 ≤ 16.7ms over a ≥5-minute soak on a mid-range phone (Pixel 6a class /
 iPhone SE class); zero >50ms long frames in steady state; 2,000 events/s with
 zero dropped trade prints; ≤150KB gzip JS; <2s to first motion on 4G; <150MB
-heap; zero steady-state per-frame allocation.
+heap; no new frame buffer in steady state.
 
 ### How to measure
 
@@ -104,22 +105,24 @@ heap; zero steady-state per-frame allocation.
    (`PerformanceObserver({type:"long-animation-frame"})`) attributes >50ms
    main-thread stalls.
 5. **Worker cost** is measurable anywhere Node runs:
-   `npx vitest run test/perf/pack-bench.test.ts` — packFrame on the real
-   8.7k-order fixture book (0.873ms at last record; >4ms fails the test).
+   `npx vitest run test/perf/pack-bench.test.ts --reporter=default --disable-console-intercept`
+   — packFrame on the real 8.7k-order fixture book (1.02ms at last record, the
+   median of five runs on a cloud machine; >4ms fails the test). Without the two flags an agent sees only "1 passed".
 6. **Bundle**: `pnpm build` prints gzip sizes; budget is the sum of JS.
 7. **Work not done**: `?hud=1` reports `packs/s` against the ~60 frames a
    second the renderer requests. An unchanged book costs nothing — no pack, no
    upload, and when presentation is also still, at most one draw a second
    (the ember's age still advances, by about a third of an 8-bit step a
-   second). If that number sits
-   at 60 on a quiet market, something is deriving a per-frame value into the
+   second). On `?mode=synthetic&seed=42` a working skip gives about 24; if
+   it sits near 60 there, something is deriving a per-frame value into the
    packed frame and the skip has stopped working.
 
 ### Load synthesis
 
 For burst behavior, force synthetic mode with a hot calibration:
-`?mode=synthetic&seed=1` and temporarily raise `takersPerSec`/excitation in
-`QUIET_BTCUSD` (do not commit the hot values). Every trade must still reach
+`?mode=synthetic&seed=1` and temporarily raise `takersPerSec` in
+`QUIET_BTCUSD`, or `TAKERS_PER_TAKER` (keep it below 1), both in
+`src/sources/synthetic/market.ts` (do not commit the hot values). Every trade must still reach
 the worker's detectors, tape and trade stats (they are never dropped, even
 though nothing is drawn from them), the book must coalesce to one repaint
 per frame, and the HUD must hold budget through the burst.

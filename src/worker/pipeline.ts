@@ -320,7 +320,7 @@ export class Pipeline {
         for (const o of event.cmd.orders) this.restedAtMs.set(o.id, carried?.get(o.id) ?? atMs);
       }
     }
-    // Trade prints (live_trades) cross-check the order stream and are not a
+    // Trade prints (live_trades) are counted by the source and are not a
     // second visual truth; state and animation both flow from the engine.
   }
 

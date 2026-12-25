@@ -22,6 +22,7 @@ Before adding a visual element:
 
 Allowed by truth, and removed by the owner's decision (2026-09-23 for the last two): a flash on a trade (the
 owner does not want a light going off), an order drawn brighter as it arrives, a caption while nobody is engaged.
-The length scale is taken once per book and then held (2026-09-23, as relayed).
+The length scale is taken once per book, and again for a new layout or a new width in the phone layout
+(2026-09-23, as relayed).
 
 Removing motion is always safe. Adding it needs the argument.

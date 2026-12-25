@@ -17,11 +17,13 @@ Each procedure with the failure behind it: `docs/reconstruction.md`. Read the se
   the chain cannot.
 - A live book crossed for more than about 8 seconds is reseeded without waiting for the guard.
 - Keep expected anomalies (`EXPECTED_ANOMALIES`) out of the surfaced divergence number.
-- `ReplaySource` follows the same procedure. Change both. Its one deliberate difference is
+- `ReplaySource` shares the buffer, the seed, the drain and the timestamp rule: change the seeding procedure in
+  both. It has no chain check, no guard and no 8-second check. Its one deliberate seeding difference is
   `ordersLostBeforeStream`.
 
 After a change, run the soak and commit its report:
 
     SOAK=1 SOAK_MINUTES=20 npx vitest run test/soak/soak.test.ts
 
-Its pass mark is in `docs/reconstruction.md`; 60 minutes for release-grade confidence.
+Its pass mark is set in `test/soak/mark.ts` and explained in `docs/reconstruction.md`; 60 minutes for
+release-grade confidence.

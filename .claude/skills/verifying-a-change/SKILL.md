@@ -11,7 +11,8 @@ Passing checks are the floor. Run in this order; the checklists are in `docs/ver
 2. After an engine, worker, render or ui change, watch it for a full minute, desktop and narrow
    (`tools/screenshot.mjs` gives rest, engaged and phone), with `?hud=1`. `?mode=synthetic&seed=42` gives a fixed
    run for before and after. Pick one row and stare at it: it must not shift, creep or shimmer between the
-   camera's rare designed moves, and nothing may move whose event you cannot name.
+   camera's rare designed moves, and nothing may move whose event you cannot name. After any motion change also
+   check reduced motion: `page.emulateMedia({ reducedMotion: "reduce" })` or the OS toggle.
 3. After a pipeline, source or ui change, kill the feed mid-session: the label turns to "simulated" at or before
    the texture changes, the book does not jump, no spinner ever. Restore it: back to live within about 30 s.
    Check `prefers-reduced-motion`, and that Tab reaches every control.

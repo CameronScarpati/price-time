@@ -37,8 +37,8 @@ than that: `amount_traded` on `order_changed`/`order_deleted` is the quantity tr
 *in that event* (verified across multi-fill sequences: per-event values sum to
 `amount_at_create − amount`). So a deletion with `amount_traded = 0` is a cancel and
 a deletion with `amount_traded > 0` is a fill — directly, per event, no join needed
-for the distinction. The trades join is still used, but for what it is uniquely good
-for: aggressor side, the trade print itself, and cross-validation (§5).
+for the distinction. The join is used in the tests, which hold the engine's own
+trades to the recorded prints; the page only counts the prints (§5).
 
 **The event stream is a verified chain — exact gap detection exists.** Every
 `live_orders` message carries `event_id` and `pre_event_id`, and in a 710-message
@@ -67,8 +67,8 @@ market order follows the same order with a placeholder price on its
 announcement. The trade print travels on another channel and can land before,
 between or after these three, so nothing here depends on where it falls.
 
-**Rates and texture.** Quiet-market observation: ~90–160 messages/s sustained on
-BTC/USD; in 90s: 3,915 creates, 3,920 deletes, 13 trades. 99.7% of deletions were
+**Rates and texture.** On 2026-08-08, a quiet market: ~90–160 messages/s sustained
+on BTC/USD; in 90s: 3,915 creates, 3,920 deletes, 13 trades. 99.7% of deletions were
 cancels. Median spread observed: $0.01 on a ~$65,000 instrument. The book's living
 core is small: ~300 orders within ±0.5% of mid, ~425 within ±1%, with a long sparse
 tail of stale distant orders. The cancel-storm texture (phenomenon 4) is not an
@@ -85,16 +85,17 @@ is required first. Re-check terms before any public launch (they change).
 
 Open items carried forward from verification: `order_subtype` semantics; whether
 `order_source` takes other values; cross-channel ordering skew between `live_orders`
-and `live_trades` (measured during capture, §5). None block the build.
+and `live_trades` (not measured). None block the build.
 
 **The feed in working order** (verified live, 2026-08):
 
 - `order_deleted`/`order_changed` carry `amount_traded` **per event**: 0 means
   cancel/resize, >0 means fill. This is the fill-vs-cancel attribution; no
   trades join needed for state.
-- `order_changed` can carry a **price change** — a real venue modify. It must
-  relocate the order to the back of the new level (cancel + re-add), never
-  resize in place.
+- `order_changed` can carry a **new price**. With `amount_traded` 0 it is a
+  real venue modify: it must relocate the order to the back of the new level
+  (cancel + re-add), never resize in place. Above 0 the price is the taker's
+  execution price, and the order stays where it rests.
 - A market buy is announced by `order_created` at the placeholder price
   `999999999.00` and reports each fill by `order_changed` at that fill's
   price. Two forms are recorded. With amount 0 on the announcement
@@ -108,11 +109,15 @@ and `live_trades` (measured during capture, §5). None block the build.
   cannot rest at that price, so the engine holds it outside the book for
   its step.
 - `live_orders` messages form a verified hash chain (`pre_event_id` →
-  `event_id`); ~100–160 msg/s quiet, 99.7% of deletions are cancels.
+  `event_id`); 99.7% of deletions are cancels.
+- The rate depends on the day. The soak runs averaged 95 to 97 messages a second
+  on 2026-08-08 and 2026-08-10, 308 to 555 on 2026-12-14, and 287 and 424 on
+  2026-12-24. A message is about 497 bytes of raw JSON (both recordings). Its
+  size on the wire has not been measured.
 - `group=2` REST snapshots list same-price orders in queue order (ascending id),
   and include orders at absurd prices ($21M+ asks) — handle the range.
-- Trade prints (`live_trades`) join by `buy_order_id`/`sell_order_id`; used for
-  cross-validation and stats only — state flows from `live_orders` alone.
+- Trade prints (`live_trades`) join by `buy_order_id`/`sell_order_id`. The tests
+  join them, the page counts them; state flows from `live_orders` alone.
 
 ---
 
@@ -124,15 +129,15 @@ varies across modes is *who has authority to declare a match*, and nothing else:
 - **Live** — Bitstamp's order stream is the authority. Fill events arrive as
   `order_changed`/`order_deleted` with `amount_traded > 0`; the engine applies them
   through the same queue-consumption code path its own matcher uses. Trade prints
-  from `live_trades` are a cross-check on that stream, not a second source: the
+  from `live_trades` are counted and are not a second source: the
   tape and the detectors read the engine's own trade events.
 - **Synthetic** — seeded agents generate arrivals; the engine matches internally,
   under strict invariants. Always available, deterministic from a seed.
 - **Replay** — a recorded capture of either of the above, authority preserved.
 
 All three sources implement one interface: they emit a single ordered stream of
-normalized `SourceEvent`s stamped with a local sequence number. The engine is a pure
-fold over that stream: `(State, Event) → (State, EngineEvent[])`. The renderer is a
+normalized `SourceEvent`s, in the order they happened. The engine is a pure fold over
+the commands in that stream: `(State, Command) → (State, EngineEvent[])`. The renderer is a
 function of engine state plus an animation clock. Nothing downstream knows which
 mode it is in except the provenance system.
 
@@ -164,16 +169,17 @@ Every dependency defended in a sentence; everything else is written here.
   by hand would be materially worse than this mature library.
 - **Zero runtime dependencies.** No framework: the page is one canvas plus a handful
   of DOM panels; a component tree has nothing to manage. No WebGL wrapper: the
-  renderer needs exactly one instanced-quad pipeline and one textured-quad pipeline;
+  renderer needs exactly one instanced-quad pipeline and one full-screen backdrop;
   three.js/pixi/regl would add hundreds of KB to avoid ~300 lines of GL setup.
-- **Playwright (dev-only)** — smoke screenshots in CI using the preinstalled
-  Chromium; not shipped.
+- **Playwright (dev-only)** — the browser smoke check in CI (`tools/smoke.mjs`) and
+  the screenshot script; not shipped.
 - **oxlint (dev-only)** — holds the rules a type cannot, over `src`, `test` and
   `tools`. Module boundaries: the engine imports nothing outside itself, and the
   main thread reaches the worker only through `worker/protocol`. Clocks and
   randomness: engine, simulation, packer, detectors and layout read no clock, and
   randomness comes from the seeded generator. Venue numbers: a small rule of our
-  own (`tools/lint/venue-numbers.js`) reports a venue decimal turned into a float.
+  own (`tools/lint/venue-numbers.js`) reports a venue decimal turned into a float,
+  and any read of a message's float `price` or `amount` in place of its string.
 - **oxfmt (dev-only)** — holds the layout of the code at 110 columns, so no change
   carries a reformatting with it.
 
@@ -203,38 +209,47 @@ indexed by slot, with a `Map<OrderId, slot>`; this makes the hot path allocation
 and doubles as the source the frame packer reads (§8). Cancel from the middle and
 fill from the front are O(1).
 
-**Commands.** `place` (limit, market, IOC, FOK, post-only), `cancel`, `replace`
-(cancel-replace; resets time priority, as it should), and `consume` — the live-mode
-authority command: "resting order X traded quantity Q, aggressor side S." `consume`
-runs through the same queue-consumption code as internal matching, so live mode
-exercises the same code path synthetic mode does. Deliberate v1 subset: stops,
-pegs, hidden, GTD are **out** — the live feed cannot express them and the v1 scenes
-don't need them; iceberg is not implemented either (it is inferable
-but not certain from live data). This subset is a decision, not an accident.
+**Commands** (`src/engine/types.ts`). The simulation's: `place` (limit, market, IOC,
+FOK, post-only), `cancel` and `replace` (cancel-replace; resets time priority, as it
+should). The venue's: `seed` (a snapshot, in queue order), `rest` (this order rests),
+`reduce` (this order's remainder is now Q, and T of it traded) and `remove` (this
+order left, and T of it traded). A venue fill of a resting order runs through the
+same queue-consumption code as internal matching (`consumeSlot`), so live mode
+exercises the same code path synthetic mode does. Deliberate subset: stops, pegs,
+hidden, GTD are **out** — the live feed cannot express them; iceberg is not
+implemented either (it is inferable but not certain from live data). Self-trade
+prevention is out too: it needs to know which orders share an owner, which the feed
+does not say, and in live mode the venue has already applied its own. In the
+simulation the agents that quote never take, so there is nothing to prevent. This
+subset is a decision, not an accident.
 
 **Allocation.** Price-time (FIFO) is the rule, matching Bitstamp. A pro-rata
-allocator is not built. It would serve a staged comparison scene in synthetic
+allocator is planned; not yet built. It would serve a staged comparison scene in synthetic
 mode — fills raining across a whole level at once instead of
 eating it front-to-back is the single clearest way to show *why* time priority
 matters.
 
-**Events out.** `orderRested`, `orderReduced`, `orderCanceled`, `orderFilled`,
-`trade` (maker id, taker ref, price, qty, aggressor side), `bookSeeded`,
-`gapDetected`, `modeChanged`. The worker pipeline consumes these for the tape, the
-detectors and the order ages; the frame packer consumes state for the resting
-field. Nothing on the render side consumes events: since the sprite layer was
-removed, the book changing is the only mark a trade or a cancel makes.
+**Events out.** `rested`, `trade` (maker id, taker id where the engine matched it,
+aggressor side, price, quantity, the maker's remainder), `canceled`, `resized`,
+`taken` (a taker's own report of a fill, which is no second trade), `unfilled`,
+`rejected`, `seeded` and `anomaly`. A gap or a change of mode is no engine event:
+the source reports the one and the pipeline makes the other. The worker pipeline
+consumes the events for the tape, the detectors and the order ages; the frame packer
+consumes state for the resting field. Nothing on the render side consumes events:
+since the sprite layer was removed, the book changing is the only mark a trade or a
+cancel makes.
 
 **Determinism.** The engine is a deterministic state machine over its command log.
 Synthetic mode uses a seeded PRNG (mulberry32); same seed → bit-identical event
-log (tested by hashing). Live mode is recordable: the normalized event stream is the
-command log, so any live session replays exactly.
+log (a pinned digest and a byte comparison hold it). Live mode is recordable:
+`tools/capture.mjs` keeps the venue's raw messages, and a recording replays to the
+same book.
 
 **Invariants — and the live-mode asymmetry.** In synthetic mode, strict: the book is
 never crossed; fills come only from the front of the queue; quantity is conserved
 across every fill/cancel/rest; cancels never resurrect; priority is never violated.
 In live mode, the venue is the authority and our reconstruction is a shadow of it:
-a `consume` may name an order that is not at our queue front (hidden orders,
+a venue fill may name an order that is not at our queue front (hidden orders,
 self-trade prevention, and internal sequencing we cannot see). The rule: **apply the
 venue's truth, count the anomaly, and surface it in the divergence metric** — never
 "correct" the venue to satisfy a local invariant. This asymmetry is explicit in the
@@ -273,8 +288,10 @@ command of the property tests):
 - `replace` re-enters as a fresh arrival: priority reset is the real rule, and
   a replace that crosses executes. It validates BEFORE touching the resting
   order (atomic reject).
-- A venue price-modify (`reduce` with a different tick) relocates to the BACK
-  of the new level as cancel + re-add events. Orders do not slide.
+- A venue price-modify (`reduce` with a different tick and `tradedSats` 0)
+  relocates to the BACK of the new level as cancel + re-add events. Orders do
+  not slide. With `tradedSats` above 0 the price is the taker's execution
+  price, and the order stays where it rests.
 - `remove` with `tradedSats > 0` books the LOCAL remainder as the fill and
   counts any magnitude disagreement (`traded-mismatch`) — local ledger
   conservation wins, divergence is surfaced.
@@ -335,17 +352,18 @@ stall, and fades back when live is healthy (§10).
 **Fills vs cancels.** From the order stream alone (§1): `amount_traded > 0` means
 fill, `= 0` means cancel. The engine's state authority is therefore the single,
 chain-verified `live_orders` stream — no cross-channel sequencing is needed for
-correctness. `live_trades` events join by order id and serve cross-validation and
-stats. The tape and the sweep detector read the engine's own trade events, whose
-aggressor is the side opposite the maker, so neither waits on the second channel.
-Skew between the channels is measured and logged during capture.
+correctness. `live_trades` events join by order id; the tests use that to hold the
+engine to the recorded prints, and the page only counts them. The tape and the sweep
+detector read the engine's own trade events, whose aggressor is the side opposite
+the maker, so neither waits on the second channel.
 
 **Divergence guard (defense in depth).** Every 30s, fetch the aggregated REST book
-(`group=1`) and compare best bid/offer within one tick plus top-10-level depth
-within tolerance. Sustained divergence → treat as a gap: discard, re-seed, log.
-The brief's acceptance benchmark stands: **reconstructed BBO matches the venue
-within one tick continuously for an hour** (soak harness, §12), and chain
-continuity plus divergence stats are recorded in the same run.
+(`group=1`) and compare its best bid and best ask with ours, within one tick, at the
+reference's own timestamp. Depth is not compared. Two misses in a row → treat as a
+gap: discard and re-seed. A book that agrees is never re-seeded on a schedule.
+The brief's benchmark is an hour within one tick of the venue; the soak harness
+(§12) measures it, records gaps, divergence and anomalies in the same run, and holds
+them to the mark in [reconstruction.md](reconstruction.md).
 
 The comparison is made at the reference's own moment. The REST book carries a
 timestamp, and when measured against a busy market it trailed the stream by
@@ -373,9 +391,10 @@ population of agents drives the same engine through the same interface:
   calibrated rate, so a burst dies out instead of feeding itself.
 - **Noise quoters** place-and-cancel at realistic lifetimes.
 
-Calibration is continuous: while live mode runs, the worker maintains rolling
-estimates (arrival rates by distance-from-mid, size distribution, cancel-lifetime
-distribution, trade intensity) and the synthetic agents consume them. A cross-fade
+Calibration is continuous: while live mode runs, the worker keeps five estimates
+(order arrival rate, trade rate, median order size, spread and volatility), and the
+synthetic agents take their settings from them, scaled down to the frame. How far
+from the mid the agents quote and how long a noise quote lives are fixed. A cross-fade
 to synthetic therefore continues the *statistical texture* of the market it
 replaces, seeded from the last real book state, and the book itself does not jump
 at the transition — only the flow authority changes. Fully deterministic from
@@ -406,7 +425,7 @@ What each visual channel carries (per the brief's encoding findings):
 |---|---|---|
 | Vertical position | Price | the one metric, ordered quantity gets the best channel |
 | Horizontal position in row | Queue position | distance from the seam = distance from the trade |
-| Cell length | Order size | linear; min-clamp 1.5px, disclosed in explainer; never max-clamped — a whale order being enormous is the truth |
+| Cell length | Order size | linear; min-clamp 1.5px and a cap at 1.25 viewport widths, where the cell fades to say it goes on; both disclosed in the explainer |
 | Luminance | Age | an order holds its side's color for its first minute, then dims to an ember over the next nine minutes: waiting made visible. No arrival brightening (removed 2026-09-23) |
 | Hue | Side (redundant with position) | blue/cyan bids, amber asks — CVD-safe pair, never red/green |
 | Bar shortening | A trade | the level lost exactly that much queue; no mark of its own |
@@ -426,7 +445,7 @@ consumed — the level's own geometry, not a mark laid over it. A sweep reads as
 queue after queue emptying up or down the seam. `is_liquidation` orders get a
 distinct mark (explained in the explainer; rare, worth celebrating).
 
-This is a **deliberate deviation from the brief** (§2 there: "show a trade as
+This is a **deliberate deviation from the brief** (§4 there: "show a trade as
 an instantaneous event — a flash, a spark — and let the decay of that flash be
 the only animated part"). Five versions of that flash were built and reviewed
 on hardware, and the last of them was correct by every rule and still wrong in
@@ -596,7 +615,7 @@ followed the noisy median behind a 0.5 deadband still re-lengthened every cell
 in the field two or three times a minute at rest (measured: x0.41 to x1.55).
 It is taken on the first frame a two-sided book holds 24 orders, and taken
 again only for a new book (a mode switch, or a degraded source: reseeding,
-reconnecting, a hidden tab) or a layout or width the old scale no longer fits.
+reconnecting, a hidden tab), a new layout, or a new width in the phone layout.
 There is no eased move to cut in reduced motion; both modes get the same single
 cut. (Recorded 2026-09-23 as an owner decision with the change: the length scale
 is held once committed.) Zoom is owned by whoever touched it last: auto reframing
@@ -646,27 +665,28 @@ cut, and the length scale is taken again for the new layout.
 
 Nothing at rest; everything within one gesture:
 
-1. **Touch/hover an order cell** → inspector: size, price, age, queue position
-   ("3rd of 7 — 0.42 BTC ahead of it"), and how it will die (front-of-queue next to
-   trade, or cancel like 99.7% of its peers). Desktop: thin callout; phone: bottom
-   sheet.
+1. **Touch/hover an order cell** → inspector: size, price, age and queue position
+   ("3rd of 7 in queue · 0.42 BTC ahead"), in a thin callout beside the pointer on
+   both layouts. It needs a pointer or a finger: no key opens it.
 2. **First tap/click anywhere** → quiet chrome fades in: mid/spread readout in the
-   gap (at the right edge when the gap is tighter than the text, ending short of
-   the tape when the mid runs behind it), price ticks along the seam, the control strip (pause, speed, mode), the
-   tape (recent prints with aggressor side) in the bottom-right dead quadrant on
-   desktop, a pull-up sheet on phone. Fades away after idle. The tape holds
-   only the rows that fit whole inside 40% of the viewport and ends on a whole
-   row, with no gradient: a mask fade on its last rows read as a fault.
+   gap (at the right edge when the gap is tighter than the text, ending short of the
+   tape when the mid runs behind it), price ticks along the seam, the control strip
+   (the clock chip, pause and the explainer's button), and the tape (recent prints
+   with aggressor side) in the bottom-right dead quadrant on desktop. A narrow
+   screen has no tape. Fades away after 4s idle. The tape holds only the rows that
+   fit whole inside 40% of the viewport and ends on a whole row, with no gradient: a
+   mask fade on its last rows read as a fault.
 3. **Detector captions** (§11) — when the market does something while the viewer is
-   engaged, one quiet sentence fades in near the top of the frame ("a sell just swept 3
-   levels: $41k in 80ms"), holds, and fades out. Captions are chrome: one that
+   engaged, one quiet sentence fades in near the top of the frame ("a sell just swept 4
+   levels: 2 BTC in 80ms"), holds, and fades out. Captions are chrome: one that
    fires at rest is dropped, not saved for later, and when the chrome hides the
    caption ends with it. The detectors keep running either way, and the
    screen-reader narration does not wait on engagement. Until 2026-09-23 captions
    fired without engagement and rose 4px as they appeared; they now show only
    while engaged, opacity only (recorded as an owner decision with the change).
-4. **The explainer** — from the provenance mark: what this is, what the queue means,
-   what to watch for, what is and isn't real. Three short layers, never a wall.
+4. **The explainer** — from its button in the control strip, or the "?" key: what
+   this is, what the queue means, what to watch for, how to move, and what is and
+   isn't real, in short sections.
 
 ### Attribution and framing
 
@@ -681,7 +701,7 @@ as both honest and cliché; more decisively, a scrolling history axis makes the
 present a thin edge of the screen, and this piece is about the *present tense* of
 the queue — who is in line now, waiting. Time is shown instead where it actually
 lives in a book: in the ages of the orders (luminance).
-History exists only in explicit replay/scrub mode, labeled.
+History exists only in replay mode, labeled.
 
 ---
 
@@ -704,8 +724,11 @@ offset — queue prefix-sums computed in the worker), a header (BBO, spread, dep
 the camera's span hint, the book's extent, a book revision), and a meta object
 beside it (mode, clocks, the tape of recent trades, the caption and narration,
 stats). There is no event list: nothing on the main thread draws a trade or a
-cancel. Transferred, not copied; two buffers ping-pong so steady state allocates
-nothing.
+cancel. Transferred, not copied: two buffers ping-pong, so no frame allocates a new one.
+The worker does allocate while it fills them: about 2KB for a frame whose book has
+not changed, about 12KB for a packed frame of the simulated book, and about 0.55MB
+for one of the 8,768-order live book (measured in Node, 2026-12-25, as heap growth
+per frame).
 
 The "age-base" in that list is load bearing, and for a long time the code did
 not honour it: each instance carried its age at pack time, a number that
@@ -733,24 +756,26 @@ by reading one line beats one that needs every command's semantics audited.
 The failure it guards against is not a crash; it is a correct-looking book
 that is a moment behind the market.
 
-The saving scales with how quiet the market is, which is the right shape for
-this piece: at 60fps against the synthetic understudy's ~20 book changes a
-second, roughly two thirds of packs and uploads have nothing to do. A busy
-live feed at ~130 messages a second changes the book most frames and skips
-little. `?hud=1` reports `packs/s` against the ~60 requested, so the real
-number is readable on the device rather than argued about. The renderer draws the latest
-frame it has; if two arrive between paints it drops the stale one — **resting-book
-states coalesce; discrete trade events are never dropped** (every one reaches the
-worker's detectors, tape and trade stats; since the sprite layer was removed
-nothing is drawn from them, and the per-frame event list that used to carry them
-to the main thread is gone too: the book state carries every event's
-consequence).
+The saving scales with how quiet the market is, which is the right shape for this
+piece: at 60fps the synthetic understudy's book is new in about 12 frames a second.
+Each change is packed once into each of the two buffers and uploaded once, so about
+24 packs a second are done, three fifths of them are skipped, and so are four fifths
+of the uploads (seed 42, measured 2026-12-25). A live feed above roughly 100
+messages a second changes the book in most frames and skips little. `?hud=1` reports
+`packs/s` against the ~60 requested, so the real number is readable on the device
+rather than argued about. The renderer draws the latest frame it has; if two arrive
+between paints it drops the stale one — **resting-book states coalesce; discrete
+trade events are never dropped** (every one reaches the worker's detectors, tape and
+trade stats; since the sprite layer was removed nothing is drawn from them, and the
+per-frame event list that used to carry them to the main thread is gone too: the
+book state carries every event's consequence).
 
 **Backpressure** follows the brief exactly: coalesce book state per frame; never
 drop a trade print; never batch below frame rate; deliberate slow-motion is a
 labeled playback-time effect (§10), never a silent lag.
 
-**Budgets** — measured, recorded in the README, misses stated rather than relaxed:
+**Budgets** — the targets. What has been measured follows the table, and the README
+says which budgets have no measurement yet; misses are stated rather than relaxed:
 
 | Budget | Number | Method |
 |---|---|---|
@@ -760,16 +785,17 @@ labeled playback-time effect (§10), never a silent lag.
 | Event throughput | 2,000 events/s sustained, zero dropped trade prints | synthetic flood harness (planned; not yet built) |
 | Simultaneous cells | 10,000 at 60fps | full book + headroom, flood scene (planned; not yet built) |
 | Time to first motion | < 2.0s on 4G-class network | first order/trade animation after navigation |
-| JS heap | < 150MB; zero steady-state per-frame allocation | DevTools allocation sampling on-device |
+| JS heap | < 150MB; no new frame buffer in steady state | DevTools allocation sampling on-device |
 | Bundle | ≤ 150KB gzipped JS | build output; no framework makes this comfortable |
-| Battery/data | hidden tab disconnects WS within 5s; live stream ≈ 30KB/s; a metered or reduced-data connection is not detected (planned; not yet built) | Page Visibility API |
+| Battery/data | hidden tab disconnects WS within 5s; the live stream is 47 to 276KB/s of raw JSON at the rates in §1, its size on the wire not measured; a metered or reduced-data connection is not detected (planned; not yet built) | Page Visibility API |
 
 An in-page perf HUD (`?hud=1`) shows the live frame-time distribution so on-device
 measurement is a matter of opening the page, per `docs/verifying.md`.
 
 **Measured so far** (results also in the README): worker-side `packFrame` costs
-0.873ms for the full 8,768-order live book (Node bench, `test/perf/pack-bench`);
-shipped JS is ~17KB gzip main + ~14KB worker against the 150KB budget; the live
+1.02ms for the full 8,768-order live book (Node bench, `test/perf/pack-bench`,
+the median of five runs from 0.88 to 1.25ms, 2026-12-25, 2.3GHz Xeon cloud machine);
+shipped JS is ~17.6KB gzip main + ~14.7KB worker against the 150KB budget; the live
 soak numbers are in `docs/perf/`. Frame-time percentiles from this build
 environment's software-rasterized headless Chromium are not meaningful GPU numbers
 and are not quoted as such; the on-device measurements the budget requires are an
@@ -866,23 +892,25 @@ payoff:
 
 1. **Spread breathing** — ambient; carried by the composition itself, no detector.
 2. **Sweep** — multi-level consumption by one aggressor side within a short window;
-   caption with levels, quantity, and dollar value.
+   the caption gives the levels, the quantity in BTC and the time it took ("a sell
+   just swept 4 levels: 2 BTC in 80ms").
 3. **Replenishment** — refill rate into swept levels; caption when a hole knits
-   closed ("refilled in 21s").
+   closed ("the hole just refilled: 21s to heal").
 4. **Cancel storm** — cancel-rate spike vs a rolling baseline that opens after 30s of
-   watching, so "the usual pace" is always a measured one; caption cites the live
-   cancel-to-trade ratio (routinely ~300:1, a number worth saying out loud).
+   watching, so "the usual pace" is always a measured one ("312 quotes pulled in
+   10s: 3× the usual pace").
 5. **Liquidity vacuum** — one side thin beyond threshold; the rarest and most
    startling; celebrated when it occurs. It needs a book that has stood on both
    sides for 10s to empty from, so a book assembling from nothing (the
    understudy's cold start, or any reseed) is not narrated as a vacuum.
-6. **Quiet market** — low-rate regime (3am Sunday): caption embraces it ("quiet —
-   single orders are events now").
+6. **Quiet market** — low-rate regime (3am Sunday): caption embraces it ("a quiet
+   market: single orders are events now").
 
-Staged scenes (v1.5, synthetic/replay only, labeled): the opening-cross auction
-(book frozen, imbalance glowing, indicative price hunting, everything crossing at
-once), FIFO-vs-pro-rata side-by-side, iceberg reveal. Deliberately not in v1: the
-spine must be solid first, and the brief agrees on the ordering.
+Staged scenes (synthetic/replay only, labeled; planned; not yet built): the
+opening-cross auction (book frozen, imbalance glowing, indicative price hunting,
+everything crossing at once), FIFO-vs-pro-rata side-by-side, iceberg reveal.
+Deliberately not in v1: the spine must be solid first, and the brief agrees on the
+ordering.
 
 ---
 
@@ -893,19 +921,22 @@ spine must be solid first, and the brief agrees on the ordering.
   front; per-order and global quantity conservation; cancels never resurrect;
   priority never violated by later arrivals; IOC/FOK/post-only exact semantics.
 - **Determinism:** same seed → identical event-log hash, run-to-run and under
-  command-log replay; live capture replays bit-identically.
+  command-log replay.
 - **Reconstruction:** golden tests on captured real fixtures; property tests that
   idempotent seeding is correct under arbitrary snapshot/buffer overlap; injected
   chain gaps must trigger discard-and-reseed and never a patch (asserted by
   construction: there is no patch code path to call).
-- **Live-mode asymmetry:** `consume` naming a non-front order applies cleanly and
+- **Live-mode asymmetry:** a venue fill naming a non-front order applies cleanly and
   increments the anomaly counter (never throws, never reorders).
 - **Soak harness** (`test/soak/soak.test.ts`, run manually via `SOAK=1`, results
-  recorded in `docs/perf/`): one
-  hour live — BBO within one tick of the venue's REST book continuously, chain
-  continuity stats, divergence and anomaly counts, cross-channel skew distribution.
-- **CI smoke:** build + tests + a Playwright screenshot of the page running a
-  deterministic synthetic seed, diffed loosely for "something is drawn."
+  recorded in `docs/perf/`): 20 minutes live after a reconstruction change, an hour
+  for release-grade confidence. It records the best bid and ask against the venue's
+  REST book every ten seconds, gaps, reseeds and anomaly counts, and fails unless
+  the run meets the mark in `test/soak/mark.ts`.
+- **CI:** typecheck, lint, format check, tests and build, then a smoke check: headless
+  Chromium runs the built page on a fixed synthetic seed, and it must label itself
+  simulated, draw cells and raise no page error (`tools/smoke.mjs`). Nothing is
+  compared with a stored picture.
 - **Manual visual checks** (`docs/verifying.md`): watch it for a full minute; watch a narrow
   viewport; watch the live→synthetic fade by killing the network; watch
   reduced-motion mode.
@@ -915,7 +946,7 @@ spine must be solid first, and the brief agrees on the ordering.
 ## 13. Accessibility
 
 - **Side never rides on red/green** — blue/amber hue pair, redundant with position
-  (left/right of seam, above/below gap). Verified with a CVD simulator.
+  (left/right of seam, above/below gap).
 - **`prefers-reduced-motion`** gets a second piece of motion design, not an
   absence — though the gap has narrowed to almost nothing now that the piece
   itself is still: the same designed reframes and the viewer's glides happen,
@@ -923,13 +954,14 @@ spine must be solid first, and the brief agrees on the ordering.
   leaves without a fade; a caption holds and then fades out over its last 0.7s.
   The ~600ms mode dip stays, as a change of light rather than of position. Same
   information, no vestibular triggers.
-- **Narration:** an ARIA live region updated every ~4s and on detector events with
-  the sentence the worker already computes for captions — "spread two dollars,
-  bids stacked three to one, a sell just swept two levels." The forcing function
+- **Narration:** an ARIA live region, updated at most every 4s, leading with a new
+  caption for its first 8s, with a sentence the worker computes — "a sell just swept 4 levels: 2 BTC in 80ms;
+  spread $2.00, bids stacked 3 to 1, last trade $63938.97". The forcing function
   runs both ways: if the sentence can't be said, the visual probably isn't saying
   it either.
-- **Keyboard:** every disclosed control reachable; inspector navigable to the
-  top-of-book orders; explainer fully readable without a pointer.
+- **Keyboard:** every disclosed control reachable; travel, zoom, recenter and pause
+  have keys; explainer fully readable without a pointer. The inspector needs a
+  pointer.
 
 ---
 
@@ -937,22 +969,27 @@ spine must be solid first, and the brief agrees on the ordering.
 
 ```
 src/
-  engine/        book, levels, matching (fifo), commands, events, invariants
-  sources/       source interface; bitstamp/ (ws, snapshot, chain, normalize);
-                 synthetic/ (agents, calibration); replay/ (capture, player)
+  engine/        engine (matching, venue commands), book (levels), store (order
+                 pool), types (commands, events), invariants
+  sources/       source interface; bitstamp/ (live: socket, snapshot, chain;
+                 normalize, decimal, messages, coverage, asof);
+                 synthetic/ (market agents, prng); replay/ (format, player)
   detect/        phenomenon detectors, caption text
-  worker/        worker entry, pipeline (clocks, degradation ladder), frame
-                 packing (typed arrays, transfer)
-  render/        gl (context, instanced cells, text texture), camera, motion,
-                 layouts (seam, spine), overlay (canvas 2d)
+  worker/        worker entry, pipeline (clocks, calibration, degradation ladder),
+                 packer (typed arrays), protocol (frame layout, messages)
+  render/        renderer (frame loop, length scale), gl/ (context, cells: the
+                 instanced quads, post: the full-screen backdrop), camera,
+                 layout (seam, spine; the shader's CPU mirror), overlay (canvas 2d)
   ui/            provenance, inspector, tape, controls, explainer, narrator
-  app.ts
+  options.ts     what the page's address may set
+  input.ts       pointer, wheel and keyboard gestures
+  app.ts         wires the above together
+test/            one folder per module above, plus soak/, perf/, tools/, fixtures/
 tools/           capture, dev-relay, net-probe, screenshot, smoke;
                  lint/ (the venue-numbers rule)
 docs/            brief.md, design.md, craft.md, reconstruction.md, verifying.md
 .claude/skills/  book-reconstruction, engine-invariants, device-performance,
                  truth-rules, visual-craft, verifying-a-change
-                 (+ capture-replay if it earns its place)
 ```
 
 Build order (per the brief's recommendations and Stage B's discipline): engine +
@@ -995,9 +1032,9 @@ CLAUDE.md, README with screenshots.
 - Queue order at seed relies on the corroborated-but-undocumented listing-order
   property; the soak test cross-checks it (a wrong assumption would surface as
   front-of-queue fill anomalies).
-- Chain continuity verified over short probes; the soak run must confirm it over
-  hours before the periodic-reseed insurance is deleted (until then the divergence
-  guard stays regardless).
+- Chain continuity is confirmed over the recorded soaks, the longest an hour, with
+  no gap in any of them. There is no periodic reseed; the divergence guard is the
+  insurance against what the chain cannot see.
 - Bitstamp is a single point of failure by construction; the synthetic fallback is
   load-bearing and built early for exactly this reason.
 - The Field/Large/Nywall pro-rata attribution stays out of shipped copy until

@@ -307,7 +307,7 @@ export class Ui {
   }
 
   /** Words and panels only — travel keys (arrows, PageUp/Down, Home) live
-   * with the rest of the camera input in app.ts, where the frame loop can
+   * with the rest of the camera input in input.ts, where the frame loop can
    * integrate a HELD key into accelerating motion. */
   private wireKeyboard(): void {
     window.addEventListener("keydown", (e) => {
