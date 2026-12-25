@@ -92,6 +92,9 @@ within one tick on 119 of 119 samples at the published book's own timestamp
 and 80 of 119 on arrival, with no rebuilds and zero gaps, and the 60-minute
 run matched on 352 of 354 at that timestamp, the two misses being 25 and 491
 ticks on the ask, and 113 of 354 on arrival, with no rebuilds and zero gaps.
+A run also fails if it lost samples: it must hold as many as its own pace
+allows, less five. Each sample costs a ten-second wait and the fetch after
+it, about 10.2 seconds in that hour, so 354 is the full count.
 
 When the feed drops (venues go down, tabs go offline) the piece never shows
 a spinner. Synthetic traders seeded from the last real book and calibrated to

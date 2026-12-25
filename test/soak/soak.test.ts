@@ -6,6 +6,7 @@ import { TopOfBookHistory } from "../../src/sources/bitstamp/asof";
 import { parseDecimal } from "../../src/sources/bitstamp/decimal";
 import { BitstampLiveSource } from "../../src/sources/bitstamp/live";
 import { BTCUSD } from "../../src/sources/bitstamp/normalize";
+import { SAMPLE_WAIT_SEC, sampleCount } from "./sample-count";
 
 /**
  * The live soak benchmark from docs/brief.md's recommendations: run the real
@@ -82,7 +83,7 @@ describe.runIf(process.env.SOAK === "1")("live reconstruction soak", () => {
       const endAt = t0 + minutes * 60_000;
 
       while (Date.now() < endAt) {
-        await new Promise((r) => setTimeout(r, 10_000));
+        await new Promise((r) => setTimeout(r, SAMPLE_WAIT_SEC * 1000));
         try {
           const res = await fetch("https://www.bitstamp.net/api/v2/order_book/btcusd/?group=1", {
             cache: "no-store",
@@ -154,7 +155,7 @@ describe.runIf(process.env.SOAK === "1")("live reconstruction soak", () => {
       );
 
       expect(report.invariantViolations).toEqual([]);
-      expect(samples.length).toBeGreaterThan((minutes * 60) / 10 - 5);
+      expect(sampleCount(report).enough).toBe(true);
       // Stream stamps are whole milliseconds and the reference's is finer,
       // so a move inside the reference's own millisecond can land on the
       // wrong side of it: demand "almost always within one tick" rather than
