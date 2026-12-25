@@ -29,9 +29,10 @@ interface SweepState {
   ticks: Set<PriceTick>;
   sats: Sats;
   startedMs: number;
+  /** When its last trade so far arrived; the sweep ended there. */
+  lastMs: number;
   /** Near-side depth when the sweep ended; the refill detector's baseline. */
   depthAfter?: Sats;
-  endedMs?: number;
 }
 
 /** Caption-grade quantity: a narrated sentence rounds ("2.78 BTC"), because
@@ -102,10 +103,11 @@ export class Detectors {
       this.finishSweep(nowMs);
     }
     if (this.sweep === null) {
-      this.sweep = { aggressor, ticks: new Set(), sats: 0, startedMs: nowMs };
+      this.sweep = { aggressor, ticks: new Set(), sats: 0, startedMs: nowMs, lastMs: nowMs };
     }
     this.sweep.ticks.add(tick);
     this.sweep.sats += sats;
+    this.sweep.lastMs = nowMs;
   }
 
   private finishSweep(nowMs: number): void {
@@ -114,14 +116,13 @@ export class Detectors {
     // Three levels AND meaningful size: tiny orders tick through levels
     // constantly on a fine-tick book, and narrating those is noise.
     if (s === null || s.ticks.size < 3 || s.sats < 20_000_000) return;
-    const ms = Math.max(nowMs - s.startedMs, 1);
+    const ms = Math.max(s.lastMs - s.startedMs, 1);
     const verb = s.aggressor === S.Bid ? "buy" : "sell";
     this.say(
       "sweep",
       `a ${verb} just swept ${s.ticks.size} levels: ${btc(s.sats)} in ${ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`}`,
       nowMs, 8_000,
     );
-    s.endedMs = nowMs;
     this.watchingRefill = s;
   }
 
@@ -133,7 +134,7 @@ export class Detectors {
     const w = this.watchingRefill;
     if (w !== null) {
       const near = w.aggressor === S.Bid ? book.askDepthNearSats : book.bidDepthNearSats;
-      const elapsed = nowMs - (w.endedMs ?? nowMs);
+      const elapsed = nowMs - w.lastMs;
       if (w.depthAfter === undefined) {
         w.depthAfter = near;
       } else if (near >= w.depthAfter + w.sats * 0.7 && elapsed > 5_000) {

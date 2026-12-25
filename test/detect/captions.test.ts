@@ -96,8 +96,7 @@ describe("sweep caption", () => {
     expect(sweep(true)).toBe(CORRECT);
   });
 
-  // src/detect/detectors.ts:107: the duration runs to the moment the 400 ms window was closed, not to the sweep's last trade.
-  it.fails("reports the span from the first trade to the last", () => {
+  it("reports the span from the first trade to the last", () => {
     expect(sweep(false)).toBe(CORRECT);
   });
 });
