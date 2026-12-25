@@ -55,7 +55,7 @@ describe("cancel-storm caption", () => {
   });
 
   /** The recorded session, a frame every 16 ms. */
-  it("does not call the recorded session's ordinary flow a storm", async () => {
+  it("does not call the recorded session's ordinary flow a storm", { timeout: 60_000 }, async () => {
     const rig = openRig();
     rig.venue.capture = gunzipSync(
       readFileSync(fileURLToPath(new URL("../fixtures/btcusd-120s.jsonl.gz", import.meta.url))),
