@@ -29,6 +29,14 @@ class FakeSocket {
   close(): void {}
 }
 
+/** Time passes on a socket that still has something to say. */
+async function pass(ws: FakeSocket, ms: number): Promise<void> {
+  for (let left = ms; left > 0; left -= 1_000) {
+    ws.onmessage?.({ data: '{"event":"bts:heartbeat"}' });
+    await vi.advanceTimersByTimeAsync(Math.min(left, 1_000));
+  }
+}
+
 const FIRST_MESSAGE_MICRO = 1_786_402_450_097_000;
 
 function orderMessage(event: string, id: number, micro: number, n: number): string {
@@ -126,7 +134,7 @@ describe("live seeding: the snapshot must be covered by the buffered stream", ()
     const ws = FakeSocket.last!;
     ws.onopen!();
     ws.onmessage!({ data: orderMessage("order_created", 500, FIRST_MESSAGE_MICRO, 1) });
-    await vi.advanceTimersByTimeAsync(59_000);
+    await pass(ws, 59_000);
     source.stop();
     expect(fetched).toBe(30);
   });

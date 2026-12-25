@@ -12,7 +12,7 @@ import { parseCapture } from "../../src/sources/replay/format";
 import { ReplaySource } from "../../src/sources/replay/player";
 
 /**
- * Golden test: 120 seconds of real captured BTC/USD flow (9,102 messages,
+ * Golden test: 120 seconds of real captured BTC/USD flow (9,101 messages,
  * 2026-08-08) replayed through the same normalization live mode uses, into
  * the external-authority engine. The closing snapshot recorded at capture
  * end is the venue's own answer key for what the book should look like.

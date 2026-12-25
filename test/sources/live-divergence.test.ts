@@ -31,6 +31,14 @@ class FakeSocket {
   close(): void {}
 }
 
+/** Time passes on a socket that still has something to say. */
+async function pass(ws: FakeSocket, ms: number): Promise<void> {
+  for (let left = ms; left > 0; left -= 1_000) {
+    ws.onmessage?.({ data: '{"event":"bts:heartbeat"}' });
+    await vi.advanceTimersByTimeAsync(Math.min(left, 1_000));
+  }
+}
+
 const T0 = 1_786_402_450_097_000;
 const SEC = 1_000_000;
 let n = 0;
@@ -120,27 +128,27 @@ describe("the divergence guard compares at the reference's own moment", () => {
   it("a correct book is kept when each reference predates the latest move", async () => {
     // The ask improves just before each check; each reference is a second
     // older than that and still shows the ask as it stood then.
-    await vi.advanceTimersByTimeAsync(29_000);
+    await pass(ws, 29_000);
     ws.onmessage!({ data: created(600, T0 + 29 * SEC, "63940.00") });
     references.push(reference(T0 + 28 * SEC, "63950.00"));
-    await vi.advanceTimersByTimeAsync(30_000);
+    await pass(ws, 30_000);
     ws.onmessage!({ data: created(601, T0 + 59 * SEC, "63930.00") });
     references.push(reference(T0 + 58 * SEC, "63940.00"));
-    await vi.advanceTimersByTimeAsync(2_000);
+    await pass(ws, 2_000);
 
     expect(source.stats.divergenceReseeds).toBe(0);
     expect(engine.bestAsk()).toBe(6393000);
   });
 
   it("a book that disagrees with the reference at its own moment is still thrown away", async () => {
-    await vi.advanceTimersByTimeAsync(29_000);
+    await pass(ws, 29_000);
     ws.onmessage!({ data: created(600, T0 + 29 * SEC, "63940.00") });
     // The venue's book a second after that message shows an ask the local
     // book does not have, twice running.
     references.push(reference(T0 + 30 * SEC, "63935.00"));
-    await vi.advanceTimersByTimeAsync(30_000);
+    await pass(ws, 30_000);
     references.push(reference(T0 + 60 * SEC, "63935.00"));
-    await vi.advanceTimersByTimeAsync(6_000);
+    await pass(ws, 6_000);
 
     expect(source.stats.divergenceReseeds).toBe(1);
   });
@@ -150,21 +158,21 @@ describe("the divergence guard compares at the reference's own moment", () => {
     // second and a half after the reference that already shows it.
     for (const [i, ask] of ["63940.00", "63930.00"].entries()) {
       references.push(reference(T0 + (30 * i + 30) * SEC, ask));
-      await vi.advanceTimersByTimeAsync(i === 0 ? 30_000 : 28_500);
-      await vi.advanceTimersByTimeAsync(1_500);
+      await pass(ws, i === 0 ? 30_000 : 28_500);
+      await pass(ws, 1_500);
       ws.onmessage!({ data: created(600 + i, T0 + (30 * i + 30) * SEC, ask) });
     }
-    await vi.advanceTimersByTimeAsync(6_000);
+    await pass(ws, 6_000);
     expect(references).toHaveLength(0);
     expect(source.stats.divergenceReseeds).toBe(0);
   });
 
   it("a reference from before the seed is no evidence, in either direction", async () => {
-    await vi.advanceTimersByTimeAsync(29_000);
+    await pass(ws, 29_000);
     references.push(reference(T0 - 5 * SEC, "63000.00"));
-    await vi.advanceTimersByTimeAsync(30_000);
+    await pass(ws, 30_000);
     references.push(reference(T0 - 5 * SEC, "63000.00"));
-    await vi.advanceTimersByTimeAsync(2_000);
+    await pass(ws, 2_000);
 
     expect(source.stats.divergenceReseeds).toBe(0);
   });

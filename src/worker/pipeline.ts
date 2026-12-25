@@ -22,6 +22,9 @@ import { Header, type ClockInfo, type FrameMeta, type InspectionResult, type Tap
 const TAPE_LENGTH = 24;
 /** One step of the simulation's engine time, and the pump's interval. */
 const SYNTH_STEP_MS = 33;
+/** What the market's texture is taken for until it has been measured. */
+const SPREAD_PRIOR_TICKS = 2;
+const VOL_PRIOR = 1.2;
 const CATCH_UP_SPEED = 8;
 /** How long live may stay non-flowing before the synthetic understudy steps in. */
 const LIVE_GRACE_MS = 2_500;
@@ -102,12 +105,13 @@ export class Pipeline {
 
   // Live-texture calibration for the synthetic understudy.
   private createTimes: number[] = [];
-  private cancelTimes: number[] = [];
   private tradeTimes: number[] = [];
   private sizeSamples: number[] = [];
-  private spreadEma = 2;
+  private spreadEma = SPREAD_PRIOR_TICKS;
   private lastMid = 0;
-  private volEma = 1.2;
+  private volEma = VOL_PRIOR;
+  /** When the current source last began to flow. */
+  private flowingSinceMs: Milliseconds | null = null;
   private lastVolSampleMs = 0;
 
   private msgWindow: number[] = [];
@@ -178,33 +182,41 @@ export class Pipeline {
     if (to !== this.mode) {
       this.tape = [];
       this.createTimes = [];
-      this.cancelTimes = [];
       this.tradeTimes = [];
       this.sizeSamples = [];
       this.msgWindow = [];
+      this.spreadEma = SPREAD_PRIOR_TICKS;
+      this.volEma = VOL_PRIOR;
+      this.lastMid = 0;
+      this.flowingSinceMs = null;
       this.detectors.sourceReplaced();
     }
     this.mode = to;
   }
 
   private startLive(): void {
-    // A held frame keeps its book: live's seed joins the buffer behind what
-    // is already there, and replaces the book when playback reaches it.
-    if (this.mode !== "live" || !this.holding) this.replaceEngine("external");
+    // A live book stands until live's next seed replaces it: on a held frame
+    // that seed joins the buffer, and after a hidden tab the old book is what
+    // the understudy continues from if the venue does not answer.
+    if (this.mode !== "live") this.replaceEngine("external");
     this.enterMode("live");
-    this.live = new BitstampLiveSource({
+    this.live = this.liveSource();
+    this.liveDownSinceMs = Date.now();
+    this.live.start((event) => this.onSourceEvent("live", event));
+  }
+
+  private liveSource(): BitstampLiveSource {
+    return new BitstampLiveSource({
       instrument: BTCUSD,
       ...(this.wsUrl !== undefined ? { wsUrl: this.wsUrl } : {}),
       ...(this.restBase !== undefined ? { restBase: this.restBase } : {}),
       localTopOfBook: () => {
-        if (this.holding) return undefined;
+        if (this.mode !== "live" || this.holding) return undefined;
         const bidTick = this.engine.bestBid();
         const askTick = this.engine.bestAsk();
         return bidTick === undefined || askTick === undefined ? null : { bidTick, askTick };
       },
     });
-    this.liveDownSinceMs = Date.now();
-    this.live.start((event) => this.onSourceEvent("live", event));
   }
 
   private startSynthetic(seedBook: SeedOrder[]): void {
@@ -227,13 +239,14 @@ export class Pipeline {
   }
 
   private async startReplay(url: string): Promise<void> {
+    // The label comes before the data does.
+    this.enterMode("replay");
     try {
       const records = await loadCapture(url);
-      this.enterMode("replay");
       this.replaceEngine("external");
       this.restedAtMs.clear();
       this.replay = new ReplaySource(records, BTCUSD);
-      if (this.paused) this.replay.pause();
+      if (this.paused || this.hidden) this.replay.pause();
       this.replay.start((event) => this.onSourceEvent("replay", event));
     } catch {
       // No capture reachable: the understudy carries the piece alone.
@@ -259,6 +272,7 @@ export class Pipeline {
 
   private onStatus(from: SourceKind, event: Extract<SourceEvent, { type: "status" }>): void {
     const phase = event.status.phase;
+    if (phase === "flowing") this.flowingSinceMs = Date.now();
     if (from === "live") {
       if (phase === "flowing") {
         this.liveDownSinceMs = null;
@@ -295,19 +309,15 @@ export class Pipeline {
       if (event.cmd.kind === "seed") {
         // A fresh book: ages restart from what the venue reported, and the
         // detectors' baselines restart with it. A seed order carries the
-        // snapshot's timestamp, which live is this moment. A recording's
-        // snapshot is as old as the recording, and an age counted from it
-        // on the wall clock would be the age of the file, so a replayed
-        // seed starts its orders' waiting at the seed. The understudy's seed
-        // is the book already on screen, so its orders go on waiting.
+        // snapshot's timestamp, which is the venue's clock and, in a
+        // recording, as old as the recording. The only waiting this page has
+        // witnessed starts when the seed arrives. The understudy's seed is
+        // the book already on screen, so its orders go on waiting.
         this.detectors.restart();
         const carried = this.mode === "synthetic" ? this.restedAtMs : null;
         this.restedAtMs = new Map();
         this.seedAtMs = atMs;
-        const replayed = this.mode === "replay";
-        for (const o of event.cmd.orders) {
-          this.restedAtMs.set(o.id, carried?.get(o.id) ?? (replayed ? atMs : Math.min(o.micro / 1000, atMs)));
-        }
+        for (const o of event.cmd.orders) this.restedAtMs.set(o.id, carried?.get(o.id) ?? atMs);
       }
     }
     // Trade prints (live_trades) cross-check the order stream and are not a
@@ -331,7 +341,6 @@ export class Pipeline {
           break;
         }
         case "canceled": {
-          this.cancelTimes.push(atMs);
           this.restedAtMs.delete(event.id);
           break;
         }
@@ -446,32 +455,40 @@ export class Pipeline {
     this.retryTimer = setTimeout(() => this.probeLive(), PROBE_INTERVAL_MS);
   }
 
-  /** Probe quietly: a fresh live source; the moment it flows, hand back. */
+  /** Probe quietly: a fresh live source, whose events are kept until it
+   * flows. The moment it does, it becomes the stage's own source, so what it
+   * took to seed it is not spent twice. */
   private probeLive(): void {
     this.stopProbing();
     if (this.configMode !== "auto" || this.mode !== "synthetic" || this.hidden) return;
     // A paused frame keeps its book, so there is nothing to look for yet.
     if (this.paused) return this.retryLiveSoon();
-    const source = new BitstampLiveSource({
-      instrument: BTCUSD,
-      ...(this.wsUrl !== undefined ? { wsUrl: this.wsUrl } : {}),
-      ...(this.restBase !== undefined ? { restBase: this.restBase } : {}),
-    });
+    const source = this.liveSource();
+    const held: { event: SourceEvent; atMs: Milliseconds }[] = [];
     // If the probe neither flows nor dies in time, give up this round.
     this.probe = { source, giveUp: setTimeout(() => this.retryLiveSoon(), PROBE_LIMIT_MS) };
     source.start((event) => {
-      if (event.type !== "status") return;
+      if (this.live === source) return this.onSourceEvent("live", event);
+      if (event.type !== "status") {
+        held.push({ event, atMs: Date.now() });
+        return;
+      }
       const phase = event.status.phase;
       // The pause may have come while this probe was still seeding.
       if (phase === "down" || (phase === "flowing" && this.paused)) {
         this.retryLiveSoon();
       } else if (phase === "flowing") {
         // Hand the stage back to the real market.
-        this.stopProbing();
+        clearTimeout(this.probe?.giveUp);
+        this.probe = null;
         this.synthetic?.stop();
         this.synthetic = null;
         this.transition = { from: "synthetic", to: "live" };
-        this.startLive();
+        this.replaceEngine("external");
+        this.enterMode("live");
+        this.live = source;
+        for (const { event: earlier, atMs } of held) this.applyEvent(earlier, atMs);
+        this.onSourceEvent("live", event);
       }
     });
   }
@@ -482,7 +499,6 @@ export class Pipeline {
     // the piece is built for long looks.
     const cutoff = this.shownMs(nowMs) - 60_000;
     this.createTimes = this.createTimes.filter((t) => t > cutoff);
-    this.cancelTimes = this.cancelTimes.filter((t) => t > cutoff);
     this.tradeTimes = this.tradeTimes.filter((t) => t > cutoff);
     const bid = this.engine.bestBid();
     const ask = this.engine.bestAsk();
@@ -498,8 +514,12 @@ export class Pipeline {
   }
 
   private calibration(): SyntheticCalibration {
-    const nowMs = Date.now();
-    const inWindow = (times: number[]) => times.filter((t) => nowMs - t < 60_000).length / 60;
+    // Counted over the time the source has flowed, a minute at most. What
+    // came with the seed did not arrive in that time.
+    const endMs = this.liveDownSinceMs ?? Date.now();
+    const fromMs = Math.max(this.flowingSinceMs ?? endMs, endMs - 60_000);
+    const seconds = Math.max((endMs - fromMs) / 1000, 1);
+    const inWindow = (times: number[]) => times.filter((t) => t > fromMs).length / seconds;
     const creates = inWindow(this.createTimes);
     const trades = inWindow(this.tradeTimes);
     if (creates < 1) return QUIET_BTCUSD;

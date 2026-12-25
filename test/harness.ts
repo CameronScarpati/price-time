@@ -58,6 +58,12 @@ export class FakeSocket {
 export class FakeVenue {
   /** What a new socket meets: it opens, it is refused, or the test decides. */
   connections: "accept" | "refuse" | "manual" = "accept";
+  /** Whether open sockets hear what the venue does. */
+  silent = false;
+  /** Whether requests for an order book are answered. */
+  serving = true;
+  /** How far the venue's clock is behind this machine's. */
+  clockBehindMs = 0;
   /** From the snapshot request to the moment the venue reads its book. */
   snapshotDelayMs = 60;
   /** From that moment to the arrival of the response. */
@@ -66,6 +72,7 @@ export class FakeVenue {
   onSnapshotRead: (() => void) | null = null;
   /** Body served for any request that is not an order book. */
   capture = "";
+  captureDelayMs = 0;
 
   readonly sockets: FakeSocket[] = [];
   readonly book = new Map<number, VenueOrder>();
@@ -107,7 +114,10 @@ export class FakeVenue {
   }
 
   private send(event: OrderEvent, id: number, order: VenueOrder, traded: string): void {
-    const data = JSON.stringify(orderMessage(event, id, order, Date.now(), ++this.chain, traded));
+    const data = JSON.stringify(
+      orderMessage(event, id, order, Date.now() - this.clockBehindMs, ++this.chain, traded),
+    );
+    if (this.silent) return;
     for (const socket of this.sockets) if (!socket.closed) socket.onmessage?.({ data });
   }
 
@@ -132,10 +142,14 @@ export class FakeVenue {
   }
 
   async fetch(url: string): Promise<Response> {
-    if (!url.includes("/order_book/")) return new Response(this.capture);
+    if (!url.includes("/order_book/")) {
+      if (this.captureDelayMs > 0) await sleep(this.captureDelayMs);
+      return new Response(this.capture);
+    }
     await sleep(this.snapshotDelayMs);
+    if (!this.serving) return new Response("", { status: 503 });
     // The snapshot's stamp is finer than a message's whole millisecond.
-    const body = JSON.stringify(snapshotOf(this.book, Date.now() * 1000 + 321));
+    const body = JSON.stringify(snapshotOf(this.book, (Date.now() - this.clockBehindMs) * 1000 + 321));
     this.onSnapshotRead?.();
     if (this.snapshotTransitMs > 0) await sleep(this.snapshotTransitMs);
     return new Response(body);

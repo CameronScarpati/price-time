@@ -31,6 +31,11 @@ const SNAPSHOT_COVER_RETRY_MS = 300;
  * says nothing for that long has nothing left to say about the moment. */
 const REFERENCE_WAIT_MS = 5_000;
 const REFERENCE_LOOK_MS = 250;
+/** An open socket that says nothing for this long is taken for dead. The
+ * longest silence in the two recorded sessions, 64,630 messages over twelve
+ * minutes, is 134 ms, so this is a silence no market explains. */
+const SILENCE_LIMIT_MS = 10_000;
+const SILENCE_CHECK_MS = 1_000;
 const RECONNECT_BACKOFF_BASE_MS = 1_000;
 const RECONNECT_BACKOFF_MAX_MS = 30_000;
 
@@ -73,6 +78,8 @@ export class BitstampLiveSource implements FlowSource {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private snapshotTimer: ReturnType<typeof setTimeout> | null = null;
   private divergenceTimer: ReturnType<typeof setInterval> | null = null;
+  private silenceTimer: ReturnType<typeof setInterval> | null = null;
+  private lastHeardMs: Milliseconds = 0;
   private divergenceStrikes = 0;
   /** The local top of book after each recent message, for the guard. */
   private readonly topHistory = new TopOfBookHistory();
@@ -147,6 +154,8 @@ export class BitstampLiveSource implements FlowSource {
     if (this.reconnectTimer !== null) clearTimeout(this.reconnectTimer);
     if (this.snapshotTimer !== null) clearTimeout(this.snapshotTimer);
     if (this.divergenceTimer !== null) clearInterval(this.divergenceTimer);
+    if (this.silenceTimer !== null) clearInterval(this.silenceTimer);
+    this.silenceTimer = null;
     this.reconnectTimer = null;
     this.snapshotTimer = null;
     this.divergenceTimer = null;
@@ -174,6 +183,8 @@ export class BitstampLiveSource implements FlowSource {
       for (const channel of [`live_orders_${this.instrument.pair}`, `live_trades_${this.instrument.pair}`]) {
         ws.send(JSON.stringify({ event: "bts:subscribe", data: { channel } }));
       }
+      this.lastHeardMs = Date.now();
+      this.silenceTimer = setInterval(() => this.checkSilence(), SILENCE_CHECK_MS);
       this.beginSeeding();
     };
     ws.onmessage = (m) => this.onMessage(String(m.data));
@@ -181,6 +192,12 @@ export class BitstampLiveSource implements FlowSource {
     ws.onerror = () => {
       // onclose follows onerror; reconnect is scheduled there.
     };
+  }
+
+  /** Without this a frozen book would stand under the live label for as long
+   * as the socket stayed open. */
+  private checkSilence(): void {
+    if (Date.now() - this.lastHeardMs > SILENCE_LIMIT_MS) this.scheduleReconnect("silent socket");
   }
 
   private scheduleReconnect(reason: string): void {
@@ -282,6 +299,7 @@ export class BitstampLiveSource implements FlowSource {
   // -------------------------------------------------------------------------
 
   private onMessage(text: string): void {
+    this.lastHeardMs = Date.now();
     let msg: RawMessage;
     try {
       msg = JSON.parse(text) as RawMessage;

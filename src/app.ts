@@ -1,8 +1,9 @@
+import { reportVisibility } from "./input";
 import { HIT_SLOP_PX } from "./render/layout";
 import { Renderer } from "./render/renderer";
 import { Ui } from "./ui/ui";
 import type { MainToWorker } from "./worker/protocol";
-import type { SourceKind } from "./sources/source";
+import { readOptions } from "./options";
 
 /**
  * Boot: a worker for the truth, a renderer for the looking, a UI for the
@@ -13,7 +14,11 @@ import type { SourceKind } from "./sources/source";
  */
 function boot(): void {
   const root = document.getElementById("app")!;
-  const params = new URLSearchParams(location.search);
+  const options = readOptions(location.search, {
+    hostname: location.hostname,
+    development: import.meta.env.DEV,
+    nowMs: Date.now(),
+  });
 
   const glCanvas = document.createElement("canvas");
   glCanvas.className = "layer";
@@ -24,7 +29,7 @@ function boot(): void {
   const worker = new Worker(new URL("./worker/main.ts", import.meta.url), { type: "module" });
 
   let renderer: Renderer;
-  const ui = new Ui(root, worker, () => renderer, params.get("hud") === "1");
+  const ui = new Ui(root, worker, () => renderer, options.hud);
   try {
     renderer = new Renderer(glCanvas, overlayCanvas, worker, ui);
   } catch {
@@ -32,11 +37,8 @@ function boot(): void {
     return;
   }
 
-  const mode = (params.get("mode") ?? "auto") as "auto" | SourceKind;
-  const seed = Number(params.get("seed") ?? Date.now() % 2 ** 31);
-  const replayUrl = params.get("replay") ?? new URL("replay/session.jsonl.gz", document.baseURI).href;
-  const wsUrl = params.get("ws") ?? undefined;
-  const restBase = params.get("rest") ?? undefined;
+  const { mode, seed, wsUrl, restBase } = options;
+  const replayUrl = options.replayUrl ?? new URL("replay/session.jsonl.gz", document.baseURI).href;
   worker.postMessage({
     type: "init",
     mode,
@@ -59,8 +61,8 @@ function boot(): void {
   addEventListener("resize", resize);
   window.visualViewport?.addEventListener("resize", resize);
 
-  document.addEventListener("visibilitychange", () => {
-    worker.postMessage({ type: "hidden", hidden: document.hidden } satisfies MainToWorker);
+  reportVisibility(document, (hidden) => {
+    worker.postMessage({ type: "hidden", hidden } satisfies MainToWorker);
   });
 
   // Input: drag or wheel pans price, Ctrl+wheel/pinch/+/- zooms, hover/tap inspects,

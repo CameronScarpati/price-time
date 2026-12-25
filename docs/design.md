@@ -806,7 +806,11 @@ The piece is never down. The ladder:
    outage keeps live from flowing for 2.5s (`LIVE_GRACE_MS`): cross-fade to
    agents seeded from the last good book and calibrated to recent live
    statistics. A probe looks for live again about every 10s
-   (`PROBE_INTERVAL_MS`); when one flows, fade back.
+   (`PROBE_INTERVAL_MS`); when one flows, fade back. The probe that flowed becomes
+   the live source, with the events it kept while seeding, so an order book slower
+   than the grace period does not send the stage straight back to simulation. An
+   open socket that says nothing for 10s (`SILENCE_LIMIT_MS`; the longest silence
+   in the recordings is 134ms) counts as lost.
 3. **Replay** — a bundled recorded real session (about 1.8MB), loaded only when
    asked for with `?mode=replay`. Nothing selects it automatically: a
    reduced-data preference, a metered connection or a missing WebSocket does not
@@ -835,6 +839,10 @@ behind" / "catching up ×8 · 38s").
 - `● simulated: synthetic agents, seeded from the last real book` (or `not seeded
   from a real book`)
 - `● replay: recorded Bitstamp BTC/USD flow → local matching engine`
+
+The other data addresses the page accepts (`?ws=`, `?rest=`, `?replay=`) are read
+only in a development build or on localhost (`src/options.ts`): in the published
+page, a link could otherwise show a made-up market under the live label.
 
 The dot's shape+color encodes mode redundantly. **The label leads the data:** on
 any mode transition the mark changes at or before the first non-live pixel, never

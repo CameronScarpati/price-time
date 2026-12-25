@@ -24,6 +24,10 @@ either hit during the build or the brief documents from real systems.
    timestamp rule below.
 5. Only then report `flowing`.
 
+A snapshot that cannot be read, or carries no usable timestamp, counts as one
+that did not arrive: it is fetched again. However often reseeds are called for,
+the venue is asked for a book at most every 2 s (`SNAPSHOT_RETRY_MS`).
+
 ## The timestamp rule (learned the hard way)
 
 While draining, **drop `rest` and `reduce` commands whose `micro` is older than
@@ -36,6 +40,16 @@ inside the spread, a crossed book, zero gap alarms. We reproduced this through a
 laggy relay; the fix is exact because event stamps and the snapshot stamp share
 the venue's clock. Removes are always safe: an unknown id is ignored by design.
 
+The rule does not end with the drain. A socket that lags further than the
+buffer reaches delivers such messages after `flowing`, so the same test runs on
+every message for as long as the seed stands.
+
+`test/sources/venue-overlap.test.ts` cuts random venue histories at every point
+and compares the reconstructed book with the venue's. One thing a snapshot
+cannot tell remains: an order that moved price inside the snapshot's own
+millisecond can take a wrong place in its queue (1 of 8,647 random cuts), with
+its price and size right.
+
 ## Gap detection: discard, never patch
 
 Every `live_orders` message carries `event_id`/`pre_event_id` and they chain:
@@ -45,8 +59,9 @@ gap; the response is `reseed("gap")` — throw the book away, snapshot again.
 **There is no code path that patches across a gap. That absence is deliberate;
 do not add one.** Any "small" patch produces the silently-wrong book class.
 
-Same response to `bts:request_reconnect` and socket loss (after reconnect and
-resubscribe): full reseed. Reseeds are cheap (~1s); wrongness is not.
+Same response to an order message that cannot be read, to
+`bts:request_reconnect`, to socket loss and to a socket silent for 10 s (after
+reconnect and resubscribe): full reseed. Reseeds are cheap (~1s); wrongness is not.
 
 ## The sustained-cross healer
 
@@ -64,7 +79,8 @@ Every 30s in `flowing`, fetch the aggregated book (`group=1`) and compare it,
 within one tick, with the local BBO as it stood at that book's own timestamp
 (`asof.ts`). The REST book trails the stream by up to a couple of seconds, so
 comparing it with the book as it is now strikes a correct book in a moving
-market. One miss is a strike (a move inside the reference's own millisecond
+market. When the stream trails instead, the guard waits up to 5 s
+(`REFERENCE_WAIT_MS`) for it to reach the book's timestamp. One miss is a strike (a move inside the reference's own millisecond
 can fall on the wrong side of it); two consecutive strikes force
 `reseed("divergence")`. Do not tighten
 to one strike (false positives on every burst) or drop the guard (it is the
@@ -92,7 +108,7 @@ fewer expected anomalies; the three December runs that matched at 99% or more re
 `remove-unknown-order`.) For
 release-grade confidence run 60 minutes (the brief's benchmark). The captured
 fixture test (`test/sources/reconstruction.test.ts`) must also pass: it replays
-9,102 real messages and checks the closing book against the venue's own
+9,101 real messages and checks the closing book against the venue's own
 snapshot with >90% per-order queue identity.
 
 ## Replay must mirror live
