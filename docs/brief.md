@@ -24,6 +24,8 @@ Section 3 closes by recommending you render the reconstruction as truth and use 
 
 There is also a mechanical problem underneath it. Fed only `live_orders`, your matcher would rarely match anything: orders that cross on arrival at Bitstamp largely never rest, and so never appear as `order_created`. You receive the passive side of the market, not the aggressive side. An engine fed that stream accumulates a book and then watches orders disappear from it.
 
+*Correction, 2026-12-24: the recorded sessions show the opposite. Every aggressor joined to a trade print is announced by `order_created` before its fills, including one that fills completely on arrival; see "Every aggressor is announced, and announced first" in [design.md](design.md), §1.*
+
 **Resolution to adopt: one engine, one book, three sources.** What varies across modes is not the data structure and not the renderer — it is *who has authority to declare a match*.
 
 - **Live:** the venue's trade stream is the matching authority. A trade event tells your engine which resting order was consumed and by how much; your engine applies that through the same queue-consumption code path it would use if it had matched internally.
