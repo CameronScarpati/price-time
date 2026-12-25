@@ -83,8 +83,7 @@ describe("rejected post-only quotes", () => {
     expect(seen.ofOthers).toBe(0);
   });
 
-  // src/sources/synthetic/market.ts:247: a placed quote is recorded as resting after the engine has already rejected it, so its maker later cancels an order that never existed.
-  it.fails("a rejected quote is never cancelled later", () => {
+  it("a rejected quote is never cancelled later", () => {
     expect(unknownCancels().ofRejected).toBe(0);
   });
 });

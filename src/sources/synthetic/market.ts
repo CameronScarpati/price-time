@@ -240,11 +240,13 @@ export class SyntheticMarket implements FlowSource {
     tif: "gtc" | "ioc" | "fok" = "gtc", postOnly = false,
   ): OrderId {
     const id = this.nextOrderId++;
+    // Recorded before it is sent: the engine answers inside the sink, and
+    // its feedback has to find the order to take a rejected one back out.
+    if (tif === "gtc" && tick !== null) this.resting.set(id, { side, tick });
     sink({
       type: "command",
       cmd: { kind: "place", id, side, tick, sats, tif, postOnly },
     });
-    if (tif === "gtc" && tick !== null) this.resting.set(id, { side, tick });
     return id;
   }
 
@@ -276,9 +278,10 @@ export class SyntheticMarket implements FlowSource {
     // Post-only, like real makers: a quote that would cross gets rejected
     // and re-tried on a later wake, instead of accidentally taking.
     const id = this.place(sink, side, target, this.prng.size(this.cal.sizeMedianSats, 0.9), "gtc", true);
-    this.makerByOrder.set(id, { maker: makerIdx, side });
-    if (side === Side.Bid) maker.bidId = id;
-    else maker.askId = id;
+    const accepted = this.resting.has(id);
+    if (accepted) this.makerByOrder.set(id, { maker: makerIdx, side });
+    if (side === Side.Bid) maker.bidId = accepted ? id : null;
+    else maker.askId = accepted ? id : null;
   }
 
   /** Noise: rest at depth, die young-ish — the churn that fills real books.
