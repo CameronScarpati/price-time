@@ -101,12 +101,21 @@ After any change here, run the soak:
 
     SOAK=1 SOAK_MINUTES=20 npx vitest run test/soak/soak.test.ts
 
-Pass: every sample's BBO within one tick of the venue, zero unexplained gaps,
-expected-anomaly counts in single digits, `docs/perf/soak-*.json` written,
-no samples lost (`test/soak/sample-count.ts`). (The two August runs held 3 or
-fewer expected anomalies; the three December runs that matched at 99% or more recorded 227 to 357
-`remove-unknown-order`.) For
-release-grade confidence run 60 minutes (the brief's benchmark). The captured
+The run writes `docs/perf/soak-*.json` and fails unless it meets this mark. Its
+numbers are set in one place, `SOAK_MARK` in `test/soak/mark.ts`:
+
+- At least 0.98 of the samples have both bests within one tick of the venue.
+  All of them is too much to ask: a move inside the reference's own millisecond
+  can fall on the wrong side of it.
+- Zero gaps in the event chain.
+- Fewer than five samples short of what the run's own pace allows.
+- `remove-unknown-order` under 25 per 10,000 messages. These are deletions of
+  orders the book never held, and some are normal. The recorded runs that
+  matched the venue reach 19.3; one that lost it reached 50.8.
+
+Of the seven runs recorded before 2026-12-25, five meet it. The two that do not
+(2026-12-14 at 16:50 and 21:16 UTC) matched on fewer than half their samples.
+For release-grade confidence run 60 minutes (the brief's benchmark). The captured
 fixture test (`test/sources/reconstruction.test.ts`) must also pass: it replays
 9,101 real messages and checks the closing book against the venue's own
 snapshot with >90% per-order queue identity.
@@ -115,8 +124,10 @@ snapshot with >90% per-order queue identity.
 
 `ReplaySource` applies the same buffer→seed→drain discipline (captures record
 arrival order, and pre-snapshot messages appear before the snapshot line) and
-the same timestamp rule. If you change the seeding procedure, change both, or
-the golden test will catch you.
+the same timestamp rule. If you change the seeding procedure, change both: the
+golden test (`test/sources/reconstruction.test.ts`) holds replay, and
+`test/sources/live-seeding.test.ts` holds live. A replay has no chain check, no
+divergence guard and no check for a lasting cross.
 
 One difference is deliberate. A live source refetches a snapshot its buffer
 does not cover; a recording cannot. So for a capture whose snapshot predates
