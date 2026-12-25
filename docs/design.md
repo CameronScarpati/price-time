@@ -285,7 +285,8 @@ population of agents drives the same engine through the same interface:
   since here we *own* the inventories).
 - **Takers** send market/IOC flow with bursty arrivals (thinned Poisson with a
   self-excitation term — cheap Hawkes flavor, giving the irregular rhythm real flow
-  has).
+  has). Each taker that trades brings 0.3 more on average, whatever the
+  calibrated rate, so a burst dies out instead of feeding itself.
 - **Noise quoters** place-and-cancel at realistic lifetimes.
 
 Calibration is continuous: while live mode runs, the worker maintains rolling
@@ -649,7 +650,7 @@ The failure it guards against is not a crash; it is a correct-looking book
 that is a moment behind the market.
 
 The saving scales with how quiet the market is, which is the right shape for
-this piece: at 60fps against the synthetic understudy's ~22 book changes a
+this piece: at 60fps against the synthetic understudy's ~20 book changes a
 second, roughly two thirds of packs and uploads have nothing to do. A busy
 live feed at ~130 messages a second changes the book most frames and skips
 little. `?hud=1` reports `packs/s` against the ~60 requested, so the real

@@ -66,6 +66,12 @@ interface PendingCancel {
 }
 
 const MAKER_COUNT = 6;
+/** Excitation above the baseline fades with this time constant, seconds. */
+const EXCITATION_DECAY_SEC = 8;
+/** How many further takers one trading taker brings on average. Below 1 each
+ * burst dies out; at 1 or more trading would sustain itself to the cap. */
+const TAKERS_PER_TAKER = 0.3;
+const EXCITATION_CAP = 6;
 /** Inventory that shifts a maker's quotes by one tick, sats. */
 const INVENTORY_PER_TICK = 50_000_000;
 
@@ -150,6 +156,7 @@ export class SyntheticMarket implements FlowSource {
    * to quote skew) and anything consumed or canceled leaves `resting`.
    */
   feedback(events: readonly EngineEvent[]): void {
+    let traded = false;
     for (const event of events) {
       if (event.kind === "trade") {
         if (event.makerRemaining === 0) this.resting.delete(event.makerId);
@@ -164,15 +171,21 @@ export class SyntheticMarket implements FlowSource {
             if (m.askId === event.makerId) m.askId = null;
           }
         }
-        // Trading excites more trading — the Hawkes flavor behind volume
-        // clustering and sweeps arriving in bunches. Kept subcritical: the
-        // bump must not sustain the rate it creates, or trading runs away.
-        this.excitation = Math.min(this.excitation + 0.8, 6);
+        traded = true;
       } else if (event.kind === "canceled" || event.kind === "rejected") {
         this.resting.delete(event.id);
         this.makerByOrder.delete(event.id);
       }
     }
+    // Trading excites more trading: the Hawkes flavor behind volume
+    // clustering and sweeps arriving in bunches. One lift for the taker,
+    // however many orders it filled, and sized by the calibrated rate, so a
+    // busy market is no closer to running away than a quiet one.
+    if (traded) this.excite(TAKERS_PER_TAKER / (this.cal.takersPerSec * EXCITATION_DECAY_SEC));
+  }
+
+  private excite(lift: number): void {
+    this.excitation = Math.min(this.excitation + lift, EXCITATION_CAP);
   }
 
   /** Advance engine time to `untilMicro`, emitting everything due. */
@@ -212,7 +225,7 @@ export class SyntheticMarket implements FlowSource {
 
   private decayExcitation(atMicro: Micro): void {
     const dtSec = (atMicro - this.lastExcitationMicro) / 1e6;
-    this.excitation = 1 + (this.excitation - 1) * Math.exp(-dtSec / 8);
+    this.excitation = 1 + (this.excitation - 1) * Math.exp(-dtSec / EXCITATION_DECAY_SEC);
     this.lastExcitationMicro = atMicro;
   }
 
@@ -227,7 +240,7 @@ export class SyntheticMarket implements FlowSource {
     // over, takers pile in — the adverse-selection scene, on nature's cue.
     if (this.prng.chance(dtSec * 0.006)) {
       this.fairTick += (this.prng.chance(0.5) ? 1 : -1) * this.prng.int(8, 30);
-      this.excitation = Math.min(this.excitation + 3, 6);
+      this.excite(3);
     }
   }
 

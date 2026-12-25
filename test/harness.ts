@@ -11,11 +11,6 @@ import { FRAME_BYTES, type FrameMeta } from "../src/worker/protocol";
  * own book, serves it as REST snapshots, and streams every change to each
  * open socket as a chained order message, so a test can compare what a frame
  * shows with what the venue holds. No real network and no real time.
- *
- * The tests in this folder marked `it.fails` each state the correct behaviour
- * for a defect that is still in the code. When one of them starts to fail,
- * its defect is gone: drop `.fails`. The plain tests beside them run the same
- * steps without the trigger, and show that the set-up itself is sound.
  */
 
 /** Best bid and ask of the venue's opening book, in ticks. */

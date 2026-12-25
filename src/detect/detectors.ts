@@ -47,7 +47,7 @@ const btc = (sats: Sats): string => {
 /** How long the near book must have stood on both sides before one side
  * emptying counts as a vacuum. Long enough for a book assembling from
  * nothing to have formed: the synthetic understudy's median cold start holds
- * ~30 orders at 5s, ~39 at 10s and ~58 at steady state (measured, seeds
+ * ~31 orders at 5s, ~43 at 10s and ~64 at steady state (measured, seeds
  * 1-30), and a 5s baseline still narrated a thin book's sides being swept
  * clean from 6s on. A live book arrives whole in its seed, so live only waits
  * this out after a (re)seed. */

@@ -49,8 +49,7 @@ describe("the simulated taker rate", () => {
     expect(rate).toBeLessThan(LIMIT);
   });
 
-  // src/sources/synthetic/market.ts:170: each trade lifts the taker rate by more than decays before the next one, so trading sustains itself far above its calibration.
-  it.fails("stays within twice the calibrated rate over the long run", () => {
+  it("stays within twice the calibrated rate over the long run", () => {
     expect(takersPerSec({})).toBeLessThan(LIMIT);
   });
 });
