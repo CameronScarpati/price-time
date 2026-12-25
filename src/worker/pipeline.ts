@@ -15,6 +15,10 @@ const TAPE_LENGTH = 24;
 const CATCH_UP_SPEED = 8;
 /** How long live may stay non-flowing before the synthetic understudy steps in. */
 const LIVE_GRACE_MS = 2_500;
+/** From one look for live to the next while the understudy runs. */
+const PROBE_INTERVAL_MS = 10_000;
+/** How long one look may take. */
+const PROBE_LIMIT_MS = 15_000;
 /** The cell shader's arrival ramp: alpha rises over an order's first 120ms
  * of age (cells.ts). */
 const ARRIVAL_RAMP_MS = 120;
@@ -120,6 +124,7 @@ export class Pipeline {
 
   stop(): void {
     if (this.pumpTimer !== null) clearInterval(this.pumpTimer);
+    this.stopProbing();
     this.live?.stop();
     this.synthetic?.stop();
     this.replay?.stop();
@@ -402,48 +407,53 @@ export class Pipeline {
     this.updateVol(nowMs);
   }
 
+  /** The understudy's one errand: the next look for live, or the look that is
+   * under way. */
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private probe: { source: BitstampLiveSource; giveUp: ReturnType<typeof setTimeout> } | null = null;
+
+  private stopProbing(): void {
+    if (this.retryTimer !== null) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    if (this.probe !== null) {
+      clearTimeout(this.probe.giveUp);
+      this.probe.source.stop();
+    }
+    this.probe = null;
+  }
+
   private retryLiveSoon(): void {
-    if (this.retryTimer !== null) return;
-    this.retryTimer = setTimeout(() => {
-      this.retryTimer = null;
-      if (this.configMode !== "auto" || this.mode !== "synthetic") return;
-      // Probe quietly: a fresh live source; the moment it flows, hand back.
-      const probe = new BitstampLiveSource({
-        instrument: BTCUSD,
-        ...(this.wsUrl !== undefined ? { wsUrl: this.wsUrl } : {}),
-        ...(this.restBase !== undefined ? { restBase: this.restBase } : {}),
-      });
-      const probeEvents: SourceEvent[] = [];
-      probe.start((event) => {
-        probeEvents.push(event);
-        if (event.type === "status" && event.status.phase === "flowing") {
-          if (this.paused) {
-            // The paused frame keeps its book. Ask again later.
-            probe.stop();
-            this.retryLiveSoon();
-            return;
-          }
-          // Hand the stage back to the real market.
-          this.synthetic?.stop();
-          this.synthetic = null;
-          probe.stop();
-          this.transition = { from: "synthetic", to: "live" };
-          this.startLive();
-        }
-        if (event.type === "status" && event.status.phase === "down") {
-          probe.stop();
-          this.retryLiveSoon();
-        }
-      });
-      // If the probe neither flows nor dies within 15s, give up this round.
-      setTimeout(() => {
-        if (this.mode === "synthetic") {
-          probe.stop();
-          this.retryLiveSoon();
-        }
-      }, 15_000);
-    }, 10_000);
+    this.stopProbing();
+    this.retryTimer = setTimeout(() => this.probeLive(), PROBE_INTERVAL_MS);
+  }
+
+  /** Probe quietly: a fresh live source; the moment it flows, hand back. */
+  private probeLive(): void {
+    this.stopProbing();
+    if (this.configMode !== "auto" || this.mode !== "synthetic" || this.hidden) return;
+    const source = new BitstampLiveSource({
+      instrument: BTCUSD,
+      ...(this.wsUrl !== undefined ? { wsUrl: this.wsUrl } : {}),
+      ...(this.restBase !== undefined ? { restBase: this.restBase } : {}),
+    });
+    // If the probe neither flows nor dies in time, give up this round.
+    this.probe = { source, giveUp: setTimeout(() => this.retryLiveSoon(), PROBE_LIMIT_MS) };
+    source.start((event) => {
+      if (event.type !== "status") return;
+      const phase = event.status.phase;
+      // A paused frame keeps its book, so a probe that flows then has to
+      // ask again later.
+      if (phase === "down" || (phase === "flowing" && this.paused)) {
+        this.retryLiveSoon();
+      } else if (phase === "flowing") {
+        // Hand the stage back to the real market.
+        this.stopProbing();
+        this.synthetic?.stop();
+        this.synthetic = null;
+        this.transition = { from: "synthetic", to: "live" };
+        this.startLive();
+      }
+    });
   }
 
   private updateVol(nowMs: number): void {
@@ -625,11 +635,13 @@ export class Pipeline {
         this.live = null;
         this.degraded = true;
       }
+      this.stopProbing();
       if (this.mode === "replay") this.replay?.pause();
     } else {
       if (this.mode === "live" && this.live === null && this.configMode !== "synthetic") {
         this.startLive();
       }
+      if (this.mode === "synthetic" && this.configMode === "auto") this.retryLiveSoon();
       if (this.mode === "replay" && !this.paused) this.replay?.resume();
     }
   }

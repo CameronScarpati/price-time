@@ -129,8 +129,21 @@ describe("a hidden tab", () => {
     expect(await mostOpenSockets({ outage: true, hide: false })).toEqual({ modeBefore: "synthetic", most: 1 });
   });
 
-  // src/worker/pipeline.ts:352 (also 366): the understudy's probe for live never looks at the hidden flag, so a hidden tab reconnects and streams.
-  it.fails("a tab hidden while the understudy runs holds no socket", async () => {
+  it("a tab hidden while the understudy runs holds no socket", async () => {
     expect(await mostOpenSockets({ outage: true, hide: true })).toEqual({ modeBefore: "synthetic", most: 0 });
+  });
+
+  it("looks for live again once it is shown", async () => {
+    const rig = openRig();
+    rig.pipeline.start("auto", 1);
+    await rig.run(1_000);
+    rig.venue.goDown();
+    await rig.runUntil(() => rig.mode === "synthetic", 10_000);
+    rig.pipeline.setHidden(true);
+    rig.venue.comeBack();
+    await rig.run(60_000);
+    expect(rig.mode).toBe("synthetic");
+    rig.pipeline.setHidden(false);
+    await rig.runUntil(() => rig.mode === "live" && !rig.frame().degraded, 15_000);
   });
 });
