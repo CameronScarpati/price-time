@@ -92,6 +92,9 @@ within one tick on 119 of 119 samples at the published book's own timestamp
 and 80 of 119 on arrival, with no rebuilds and zero gaps, and the 60-minute
 run matched on 352 of 354 at that timestamp, the two misses being 25 and 491
 ticks on the ask, and 113 of 354 on arrival, with no rebuilds and zero gaps.
+Two 20-minute runs on 2026-12-25, after further repairs, each matched the
+venue exactly on 119 of 119 samples at that timestamp (95 and 86 on arrival),
+again with no rebuilds and zero gaps.
 A run passes with at least 98% of its samples within one tick, no gaps,
 fewer than five samples lost and few enough deletions of orders the book
 never held (the mark and its reasons are in `docs/reconstruction.md`). Each

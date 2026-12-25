@@ -111,8 +111,8 @@ and `live_trades` (not measured). None block the build.
 - `live_orders` messages form a verified hash chain (`pre_event_id` →
   `event_id`); 99.7% of deletions are cancels.
 - The rate depends on the day. The soak runs averaged 95 to 97 messages a second
-  on 2026-08-08 and 2026-08-10, 308 to 555 on 2026-12-14, and 287 and 424 on
-  2026-12-24. A message is about 497 bytes of raw JSON (both recordings). Its
+  on 2026-08-08 and 2026-08-10, 308 to 555 on 2026-12-14, 287 and 424 on
+  2026-12-24, and 249 and 261 on 2026-12-25. A message is about 497 bytes of raw JSON (both recordings). Its
   size on the wire has not been measured.
 - `group=2` REST snapshots list same-price orders in queue order (ascending id),
   and include orders at absurd prices ($21M+ asks) — handle the range.
