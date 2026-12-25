@@ -65,6 +65,7 @@ export class Pipeline {
    * Starts at 1: a fresh, zeroed buffer reads 0 and must always look stale. */
   private bookRevision = 1;
   private lastCoreMedianSats = 8_000_000;
+  private lastOrdersNotDrawn = 0;
   /** Pack timestamps over the last second — the HUD's evidence that skipping
    * is actually happening on real hardware, where it can be believed. */
   private packTimes: number[] = [];
@@ -524,6 +525,7 @@ export class Pipeline {
         return packedRestedAtSec(at, this.ageEpochMs, this.seedAtMs);
       });
       this.lastCoreMedianSats = packed.coreMedianSats;
+      this.lastOrdersNotDrawn = packed.droppedFarOrders;
       f32[Header.BookRevision] = this.bookRevision;
       this.packTimes.push(nowMs);
     }
@@ -548,6 +550,7 @@ export class Pipeline {
         msgsPerSec: this.msgWindow.length / 5,
         tradesPerMin: this.tradeTimes.filter((t) => shownMs - t < 60_000).length,
         orders: this.engine.store.size,
+        ordersNotDrawn: this.lastOrdersNotDrawn,
         anomalies: this.engine.unexpectedAnomalyCount(),
         coreMedianSats: this.lastCoreMedianSats,
       },

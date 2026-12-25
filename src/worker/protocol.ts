@@ -117,6 +117,9 @@ export interface FrameMeta {
     msgsPerSec: number;
     tradesPerMin: number;
     orders: number;
+    /** Resting orders the frame had no room for, the farthest from the touch
+     * on their side. 0 for any book up to FRAME_MAX_INSTANCES. */
+    ordersNotDrawn: number;
     anomalies: number;
     /** Median size of the orders in the book's top levels — the renderer's
      * length-scale anchor. A global statistic won't do: whale quotes and

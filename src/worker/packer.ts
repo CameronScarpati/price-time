@@ -13,8 +13,9 @@ import { FRAME_HEADER_FLOATS, FRAME_MAX_INSTANCES, FRAME_STRIDE, Header, TICK_SP
  * and it can only do that because nothing here is derived from "now".
  *
  * Iteration order is by side, then price from the touch outward, then queue
- * position — so if the instance cap is ever hit, what's dropped is the far
- * tail, never the living core (and the drop is reported, not silent).
+ * position, and each side has its own share of the instance cap. So if the
+ * cap is ever hit, what's dropped is the far tail of the longer side, never
+ * the living core (and the drop is reported in the frame's stats).
  */
 export function packFrame(
   engine: Engine,
@@ -34,7 +35,20 @@ export function packFrame(
   // level totals, not per-order sizes.
   const coreLevelTotals: number[] = [];
 
-  const packSide = (side: Side): void => {
+  // Half the cap is each side's own; what one leaves unused is the other's.
+  let bidOrders = 0;
+  if (store.size > FRAME_MAX_INSTANCES) {
+    for (const level of engine.bids.levels.values()) bidOrders += level.count;
+  }
+  const askOrders = store.size - bidOrders;
+  const half = FRAME_MAX_INSTANCES / 2;
+  const bidCap =
+    store.size > FRAME_MAX_INSTANCES
+      ? Math.min(bidOrders, Math.max(half, FRAME_MAX_INSTANCES - askOrders))
+      : FRAME_MAX_INSTANCES;
+
+  /** Pack one side until the frame holds `cap` instances in all. */
+  const packSide = (side: Side, cap: number): void => {
     const book = engine.sideBook(side);
     const ticks = book.ticks;
     // Bids descend from the touch, asks ascend: index from the correct end.
@@ -45,7 +59,7 @@ export function packFrame(
       if (i < 15) coreLevelTotals.push(level.totalSats);
       let cumBefore = 0;
       for (let slot = level.head; slot !== NIL; slot = store.next[slot]) {
-        if (instances >= FRAME_MAX_INSTANCES) {
+        if (instances >= cap) {
           dropped++;
           cumBefore += store.sats[slot];
           continue;
@@ -66,8 +80,8 @@ export function packFrame(
       }
     }
   };
-  packSide(Side.Bid);
-  packSide(Side.Ask);
+  packSide(Side.Bid, bidCap);
+  packSide(Side.Ask, FRAME_MAX_INSTANCES);
   coreSizes.sort((a, b) => a - b);
   const coreMedianSats = coreSizes.length > 0 ? coreSizes[coreSizes.length >> 1] : 8_000_000;
   coreLevelTotals.sort((a, b) => a - b);

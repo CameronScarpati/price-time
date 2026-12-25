@@ -163,7 +163,7 @@ function meta(caption: { text: string; id: number } | null, tape: TapeRow[] = []
     tape,
     caption,
     narration: "",
-    stats: { msgsPerSec: 0, tradesPerMin: 0, orders: 0, anomalies: 0, coreMedianSats: 1 },
+    stats: { msgsPerSec: 0, tradesPerMin: 0, orders: 0, ordersNotDrawn: 0, anomalies: 0, coreMedianSats: 1 },
     transition: null,
     packsPerSec: 0,
   };
