@@ -117,15 +117,17 @@ describe("float32 standpoint split", () => {
 });
 
 describe("integer tick split at far prices", () => {
-  /** cells.ts's y: the halves arrive as float32, int() them, subtract as
-   * 32-bit integers with the high difference clamped, then one float32
-   * multiply and add. Integer steps are exact, so evaluation order is moot. */
+  /** cells.ts's y: the halves arrive as float32, int() them and subtract as
+   * 32-bit integers; a difference those cannot hold is added in float32. Then
+   * one float32 multiply and add. shader-agrees.test.ts holds the shader's own
+   * text to the same formula. */
   function splitShaderY(tick: number, centerTick: number, ppt: number, centerYPx: number): number {
     const c = splitCenterForGpu(centerTick, ppt, centerYPx);
     const aHi = f(Math.floor(tick / TICK_SPLIT));
     const aLo = f(tick - aHi * TICK_SPLIT);
-    const dHi = Math.min(Math.max(Math.trunc(f(c.hi)) - Math.trunc(aHi), -64), 64);
-    const dTick = (dHi * TICK_SPLIT + (Math.trunc(f(c.lo)) - Math.trunc(aLo))) | 0;
+    const dHi = Math.trunc(f(c.hi)) - Math.trunc(aHi);
+    const dLo = Math.trunc(f(c.lo)) - Math.trunc(aLo);
+    const dTick = Math.abs(dHi) <= 64 ? (dHi * TICK_SPLIT + dLo) | 0 : f(f(dHi * TICK_SPLIT) + dLo);
     return f(f(f(dTick) * f(ppt)) + f(c.yPx));
   }
 
@@ -142,11 +144,14 @@ describe("integer tick split at far prices", () => {
     }
   });
 
-  it("keeps a row whose halves differ by the clamp far off screen", () => {
-    // 64 whole halves away is over a billion ticks: at the widest zoom
-    // (0.0008 px/tick) still hundreds of thousands of pixels out.
-    const y = splitShaderY(1, 48_398_000_128, 0.0008, VIEW_H / 2);
-    expect(y).toBeGreaterThan(100_000);
+  it("places a row billions of ticks away within a hundredth of a pixel", () => {
+    // The whole book on one screen: a cent, seen from the middle of it.
+    const center = 24_200_000_000;
+    const ppt = (0.8 * VIEW_H) / 48_400_000_000;
+    for (const tick of [1, 6_500_000, 9_000_000_000, 48_398_000_128]) {
+      const want = tickToY(tick, params(center, ppt));
+      expect(Math.abs(splitShaderY(tick, center, ppt, VIEW_H / 2) - want)).toBeLessThan(0.01);
+    }
   });
 
   it("draws rows within 1e-3 px of the float64 layout out to the farthest ask", () => {

@@ -247,6 +247,50 @@ describe("camera scale ownership and book bounds", () => {
     for (let i = 1; i < seen.length; i++) expect(seen[i]).toBeLessThanOrEqual(seen[i - 1]);
   });
 
+  it("keeps both bests in the frame when the market's own spread is wide", () => {
+    const cam = primed();
+    let now = performance.now() + 16;
+    for (let i = 0; i < 120; i++) {
+      now += 16;
+      cam.follow(10_000, 30, 900, 800, PROFILE);
+      cam.update(16, now, false);
+    }
+    expect(cam.scaleHeld).toBe(false);
+    for (const best of [9_550, 10_450]) {
+      const y = 400 + (cam.centerTick - best) * cam.pxPerTick;
+      expect(y).toBeGreaterThan(80);
+      expect(y).toBeLessThan(720);
+    }
+  });
+
+  it("a spread a little too wide for the frame still opens it", () => {
+    // Inside the deadband that holds every other small change of scale.
+    const cam = primed();
+    const before = cam.pxPerTick;
+    expect(cap(57)).toBeLessThan(before);
+    expect(cap(57)).toBeGreaterThan(before * 0.9);
+    let now = performance.now() + 16;
+    for (let i = 0; i < 120; i++) {
+      now += 16;
+      cam.follow(10_000, 30, 57, 800, PROFILE);
+      cam.update(16, now, false);
+    }
+    expect(cam.pxPerTick).toBe(cap(57));
+  });
+
+  it("stays where a pan left it, however long the hand rests", () => {
+    const cam = primed();
+    cam.panTicks(-400);
+    const { centerTick, pxPerTick } = cam;
+    let now = performance.now();
+    for (let ms = 0; ms < 15_000; ms += 16) {
+      now += 16;
+      cam.follow(10_000 + ms / 100, 30, 2, 800, PROFILE, now);
+      cam.update(16, now, false);
+    }
+    expect(cam).toMatchObject({ detached: true, centerTick, pxPerTick });
+  });
+
   it("freezes auto zoom while detached", () => {
     const cam = primed();
     cam.panTicks(-400); // wander away, no zoom touched

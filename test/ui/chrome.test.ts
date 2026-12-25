@@ -162,16 +162,17 @@ function stubDom(reduced = false): void {
   vi.stubGlobal("matchMedia", (q: string) => ({ matches: reduced && q.includes("reduced-motion") }));
 }
 
-function makeUi(reduced = false): { ui: Ui; root: FakeNode } {
+function makeUi(reduced = false, hud = false): { ui: Ui; root: FakeNode } {
   stubDom(reduced);
   const root = new FakeNode();
   const worker = { addEventListener: () => {}, postMessage: () => {} };
-  const renderer = { camera: { detached: false } };
+  const frameStats = () => ({ p50: 8, p95: 9, p99: 10, over16_7: 0 });
+  const renderer = { camera: { detached: false }, frameStats };
   const ui = new Ui(
     root as unknown as HTMLElement,
     worker as unknown as Worker,
     () => renderer as unknown as Renderer,
-    false,
+    hud,
   );
   return { ui, root };
 }
@@ -269,6 +270,58 @@ describe("Ui chrome fade", () => {
     expect(ui.chromeAlpha()).toBe(1);
     clock = 4000;
     expect(ui.chromeAlpha()).toBe(0);
+  });
+});
+
+describe("what the page always says", () => {
+  /** The provenance line in each state, at the desktop's width. */
+  function label(over: Partial<FrameMeta>): string {
+    const { ui, root } = makeUi();
+    ui.onMeta({ ...meta(null), ...over });
+    return root
+      .find("provenance")
+      .children.map((node) => node.textContent)
+      .join("")
+      .trim();
+  }
+
+  it("names the source, and says of a simulation what it started from", () => {
+    expect(label({ mode: "live" })).toMatch(/^live: Bitstamp BTC\/USD order flow/);
+    expect(label({ mode: "replay" })).toMatch(/^replay: recorded Bitstamp BTC\/USD flow/);
+    expect(label({ mode: "synthetic", seededFromLive: true })).toMatch(
+      /^simulated: .*seeded from the last real book$/,
+    );
+    expect(label({ mode: "synthetic" })).toMatch(/^simulated: .*not seeded from a real book$/);
+  });
+
+  it("changes with the source, at rest too", () => {
+    const { ui, root } = makeUi();
+    const words = () =>
+      root
+        .find("provenance")
+        .children.map((node) => node.textContent)
+        .join("");
+    ui.onMeta({ ...meta(null), mode: "live" });
+    ui.onMeta({ ...meta(null), mode: "synthetic", seededFromLive: true });
+    expect(words()).toMatch(/simulated/);
+    expect(words()).not.toMatch(/live:/);
+  });
+
+  it("narrates with nobody at the controls", () => {
+    const { ui, root } = makeUi();
+    clock = 10_000;
+    expect(ui.chromeAlpha()).toBe(0);
+    ui.onMeta({ ...meta(null), narration: "spread $0.02, evenly stacked" });
+    expect(root.find("visually-hidden").textContent).toBe("spread $0.02, evenly stacked");
+  });
+
+  it("counts the orders that did not fit a frame", () => {
+    const { ui, root } = makeUi(false, true);
+    const stats = meta(null).stats;
+    ui.onMeta({ ...meta(null), stats: { ...stats, orders: 12, ordersNotDrawn: 2 } });
+    expect(root.find("hud").textContent).toContain("12 orders (2 not drawn)");
+    ui.onMeta({ ...meta(null), stats: { ...stats, orders: 12 } });
+    expect(root.find("hud").textContent).not.toContain("not drawn");
   });
 });
 

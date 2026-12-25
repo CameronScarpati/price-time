@@ -145,6 +145,18 @@ describe("the texture handed to the understudy", () => {
     expect(Math.abs(calibration(rig).makerWakesPerSec - early)).toBeLessThan(0.6);
   });
 
+  it("is the live market's own, not the quiet preset", async () => {
+    const rig = openRig();
+    rig.pipeline.start("auto", 1);
+    await rig.run(20_000);
+    rig.venue.goDown();
+    await rig.runUntil(() => rig.mode === "synthetic", 10_000);
+    const { synthetic } = rig.pipeline as unknown as { synthetic: { cal: SyntheticCalibration } };
+    // Every order this venue lists is 0.1 BTC, twenty of them a second.
+    expect(synthetic.cal).toMatchObject({ sizeMedianSats: 10_000_000 });
+    expect(synthetic.cal.makerWakesPerSec).toBeGreaterThan(4);
+  });
+
   it("is not carried over from one source to the next", async () => {
     const rig = openRig();
     rig.pipeline.start("auto", 1);

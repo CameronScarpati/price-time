@@ -46,6 +46,10 @@ const btc = (sats: Sats): string => {
   return `${s.replace(/0+$/, "").replace(/\.$/, "")} BTC`;
 };
 
+/** How long the narration leads with a new caption. Longer than the 4s the
+ * page leaves between two sentences, so each caption gets into one. */
+const CAPTION_NARRATED_MS = 8_000;
+
 /** How long the near book must have stood on both sides before one side
  * emptying counts as a vacuum. Long enough for a book assembling from
  * nothing to have formed: the synthetic understudy's median cold start holds
@@ -53,9 +57,6 @@ const btc = (sats: Sats): string => {
  * 1-30), and a 5s baseline still narrated a thin book's sides being swept
  * clean from 6s on. A live book arrives whole in its seed, so live only waits
  * this out after a (re)seed. */
-/** How long the narration leads with a new caption. Longer than the 4s the
- * page leaves between two sentences, so each caption gets into one. */
-const CAPTION_NARRATED_MS = 8_000;
 const VACUUM_BASELINE_MS = 10_000;
 
 /** How long withdrawals are counted before there is a usual pace to compare

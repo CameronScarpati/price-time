@@ -115,12 +115,22 @@ describe("pause, then a hidden tab", () => {
     await rig.run(500);
     rig.pipeline.resume();
     await rig.run(3_000);
-    const { mode, degraded, stats } = rig.frame();
-    return { mode, degraded, orders: stats.orders, venueOrders: rig.venue.book.size };
+    const { mode, degraded, clock } = rig.frame();
+    const ids = (from: Iterable<number>) => [...from].sort((a, b) => a - b);
+    return {
+      mode,
+      degraded,
+      clock: clock.state,
+      orders: ids(rig.internals.engine.store.idToSlot.keys()),
+      venueOrders: ids(rig.venue.book.keys()),
+    };
   }
 
   it("control: without a pause the book matches the venue after the tab returns", async () => {
-    expect(await hideAndShow(false)).toEqual({ mode: "live", degraded: false, orders: 21, venueOrders: 21 });
+    const seen = await hideAndShow(false);
+    expect(seen).toMatchObject({ mode: "live", clock: "live", degraded: false });
+    expect(seen.venueOrders).toHaveLength(21);
+    expect(seen.orders).toEqual(seen.venueOrders);
   });
 
   it("the paused frame keeps its book when the tab returns", async () => {
@@ -136,7 +146,10 @@ describe("pause, then a hidden tab", () => {
   });
 
   it("the book matches the venue three seconds after resuming", async () => {
-    expect(await hideAndShow(true)).toEqual({ mode: "live", degraded: false, orders: 21, venueOrders: 21 });
+    const seen = await hideAndShow(true);
+    expect(seen).toMatchObject({ mode: "live", clock: "live", degraded: false });
+    expect(seen.venueOrders).toHaveLength(21);
+    expect(seen.orders).toEqual(seen.venueOrders);
   });
 });
 

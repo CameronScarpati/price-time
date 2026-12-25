@@ -61,7 +61,10 @@ const view = fc.record({
   sats: fc.integer({ min: 1, max: 400_000_000 }),
 });
 
-function draw(v: typeof view extends fc.Arbitrary<infer T> ? T : never): {
+function draw(
+  v: typeof view extends fc.Arbitrary<infer T> ? T : never,
+  tick = Math.round(v.centerTick) + (v.side === 0 ? -v.rowsOff : v.rowsOff),
+): {
   p: LayoutParams;
   tick: number;
   cell: Cell;
@@ -76,7 +79,6 @@ function draw(v: typeof view extends fc.Arbitrary<infer T> ? T : never): {
     layout: v.layout,
     dpr: v.dpr,
   };
-  const tick = Math.round(v.centerTick) + (v.side === 0 ? -v.rowsOff : v.rowsOff);
   const c = splitCenterForGpu(v.centerTick, v.pxPerTick, p.viewH / 2);
   const tickHi = Math.floor(tick / TICK_SPLIT);
   const cell = shader({
@@ -109,6 +111,23 @@ describe("the cell shader and layout.ts", () => {
         expect(cell.yT).toBeCloseTo(span.top, 6);
         expect(cell.yB).toBeCloseTo(span.bottom, 6);
       }),
+      { numRuns: 500 },
+    );
+  });
+
+  it("agree on a row far beyond what a 32-bit tick difference holds", () => {
+    // The whole book on one screen: a centre at $242M, rows down to a cent.
+    fc.assert(
+      fc.property(
+        view,
+        fc.double({ min: 1e-9, max: 1e-6, noNaN: true }),
+        fc.integer({ min: 1, max: 48_398_000_128 }),
+        (v, pxPerTick, rowTick) => {
+          const centerTick = 24_200_000_000;
+          const { p, tick, cell } = draw({ ...v, centerTick, pxPerTick }, rowTick);
+          expect(cell.y).toBeCloseTo(tickToY(tick, p), 4);
+        },
+      ),
       { numRuns: 500 },
     );
   });

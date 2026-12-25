@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { snapCenterToDeviceGrid, tickToY } from "../../src/render/layout";
+import { drawnRowSpan, snapCenterToDeviceGrid, tickToY } from "../../src/render/layout";
 
 /**
  * The field slides in whole device pixels or it glitches. Every cell edge is
@@ -69,5 +69,21 @@ describe("device-grid standpoint", () => {
 
   it("degrades to a no-op rather than NaN at a degenerate scale", () => {
     expect(snapCenterToDeviceGrid(6_500_000, 0, 2)).toBe(6_500_000);
+  });
+});
+
+describe("a drawn row", () => {
+  it("is as tall at any height on the screen", () => {
+    for (const dpr of [1, 1.5, 2, 3]) {
+      for (const ppt of [0.01, 1, 2.9, 3, 7.368861259017553, 32]) {
+        const heights = new Set<number>();
+        for (let y = 0; y < 60; y += 0.037) {
+          const { top, bottom } = drawnRowSpan(y, ppt, dpr);
+          heights.add(Math.round((bottom - top) * dpr * 1000) / 1000);
+        }
+        expect([...heights], `dpr ${dpr}, ${ppt} px a tick`).toHaveLength(1);
+        expect([...heights][0]! % 1).toBe(0);
+      }
+    }
   });
 });

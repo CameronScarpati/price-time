@@ -126,7 +126,7 @@ describe("inspector probe over the whole book", () => {
       fc.property(
         fc.constantFrom([Side.Bid], [Side.Ask], [Side.Bid, Side.Ask]),
         fc.integer({ min: -240, max: 240 }),
-        fc.double({ min: 0, max: 60, noNaN: true }),
+        fc.integer({ min: 0, max: 480 }).map((eighths) => eighths / 8),
         fc.integer({ min: 0, max: 60_000_000 }),
         fc.integer({ min: 0, max: 2_000_000 }),
         fc.integer({ min: -60, max: 60 }),

@@ -77,6 +77,25 @@ describe("the tape of a market that went away", () => {
   });
 });
 
+describe("the caption of a market that went away", () => {
+  it("does not stand under the simulated label", async () => {
+    const rig = openRig();
+    rig.pipeline.start("auto", 1);
+    await rig.run(1_000);
+    // Three levels swept at once, 0.3 BTC in all.
+    const makers = [1, 2, 3].map((i) => rig.venue.create(Side.Bid, DEEP_BID + i));
+    await rig.run(100);
+    for (const id of makers) rig.venue.fill(id);
+    await rig.run(1_000, () => rig.frame());
+    expect(rig.frame().caption?.text).toMatch(/swept 3 levels/);
+    rig.venue.goDown();
+    await rig.runUntil(() => rig.mode === "synthetic", 10_000);
+    const { caption, narration } = rig.frame();
+    expect(caption).toBeNull();
+    expect(narration).not.toMatch(/swept/);
+  });
+});
+
 describe("order age across the end of a replay", () => {
   const ORDER = 5_000_001;
 
@@ -170,6 +189,39 @@ describe("a hidden tab", () => {
 });
 
 describe("probing for live", () => {
+  it("gives each look its own time", async () => {
+    const rig = openRig();
+    rig.pipeline.start("auto", 1);
+    await rig.run(1_000);
+    rig.venue.goDown();
+    await rig.runUntil(() => rig.mode === "synthetic", 10_000);
+    const tried = rig.venue.sockets.length;
+    await rig.runUntil(() => rig.venue.sockets.length > tried, 20_000);
+    await rig.run(1_000);
+    // The first look was refused. The second finds a venue so slow that the
+    // first one's time runs out while it is still being answered.
+    rig.venue.comeBack();
+    rig.venue.snapshotDelayMs = 7_000;
+    await rig.runUntil(() => rig.mode === "live" && !rig.frame().degraded, 60_000);
+    expect(rig.venue.sockets.length).toBe(tried + 2);
+  });
+
+  it("stops looking the moment the tab is hidden", async () => {
+    const rig = openRig();
+    rig.pipeline.start("auto", 1);
+    await rig.run(1_000);
+    rig.venue.goDown();
+    await rig.runUntil(() => rig.mode === "synthetic", 10_000);
+    rig.venue.comeBack();
+    rig.venue.snapshotDelayMs = 7_000;
+    await rig.runUntil(() => rig.venue.openSockets === 1, 20_000);
+    rig.pipeline.setHidden(true);
+    expect(rig.venue.openSockets).toBe(0);
+    await rig.run(60_000);
+    expect(rig.mode).toBe("synthetic");
+    expect(rig.venue.openSockets).toBe(0);
+  });
+
   it("holds at most one connection at a time, however slowly one answers", async () => {
     const rig = openRig();
     rig.pipeline.start("auto", 1);

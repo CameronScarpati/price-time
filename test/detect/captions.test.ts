@@ -68,12 +68,12 @@ describe("cancel-storm caption", () => {
     seq: 1,
   };
 
-  /** Forty seconds of 10 cancels a second, then twenty at another pace. */
-  function pulledAt(thenPerSec: number): string[] {
+  /** Forty seconds at one pace of cancels, then twenty at another. */
+  function pulledAt(thenPerSec: number, firstPerSec = 10): string[] {
     const detectors = new Detectors();
     const storms = new Set<string>();
     for (let t = 0; t < 60_000; t += 10) {
-      const everyMs = 1000 / (t < 40_000 ? 10 : thenPerSec);
+      const everyMs = 1000 / (t < 40_000 ? firstPerSec : thenPerSec);
       if (t % everyMs === 0) detectors.observe([cancel], t);
       if (t % 20 === 0) detectors.glance(quiet, t);
       const text = detectors.currentCaption()?.text;
@@ -84,6 +84,8 @@ describe("cancel-storm caption", () => {
 
   it("says nothing of a pace that holds", () => {
     expect(pulledAt(10)).toEqual([]);
+    // Enough of them to be called a storm, and so from the first look on.
+    expect(pulledAt(50, 50)).toEqual([]);
   });
 
   it("names a burst against the pace this market held before it", () => {
