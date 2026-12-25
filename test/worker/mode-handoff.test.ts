@@ -147,3 +147,21 @@ describe("a hidden tab", () => {
     await rig.runUntil(() => rig.mode === "live" && !rig.frame().degraded, 15_000);
   });
 });
+
+describe("probing for live", () => {
+  it("holds at most one connection at a time, however slowly one answers", async () => {
+    const rig = openRig();
+    rig.pipeline.start("auto", 1);
+    await rig.run(1_000);
+    rig.venue.goDown();
+    await rig.runUntil(() => rig.mode === "synthetic", 10_000);
+    // One probe is refused at once, and the next connects without an answer.
+    const tried = rig.venue.sockets.length;
+    await rig.runUntil(() => rig.venue.sockets.length > tried, 20_000);
+    await rig.run(100);
+    rig.venue.connections = "manual";
+    let most = 0;
+    await rig.run(120_000, () => { most = Math.max(most, rig.venue.openSockets); });
+    expect(most).toBe(1);
+  });
+});

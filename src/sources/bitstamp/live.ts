@@ -172,7 +172,7 @@ export class BitstampLiveSource implements FlowSource {
 
   private scheduleReconnect(reason: string): void {
     // A snapshot still in flight was for the socket that just closed.
-    this.generation++;
+    const generation = ++this.generation;
     this.clearTimers();
     if (this.ws) {
       this.ws.onclose = null;
@@ -188,6 +188,8 @@ export class BitstampLiveSource implements FlowSource {
     );
     this.reconnectAttempts++;
     this.emit({ type: "status", status: { phase: "down", reason } });
+    // The listener may have stopped this source on hearing it.
+    if (generation !== this.generation) return;
     this.reconnectTimer = setTimeout(() => this.connect(), delay);
   }
 

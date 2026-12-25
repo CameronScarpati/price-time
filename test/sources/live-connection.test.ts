@@ -37,8 +37,7 @@ describe("sockets after live recovers", () => {
     expect(await recover(false)).toEqual({ mode: "live", whenLive: 1, whenHidden: 0 });
   });
 
-  // src/sources/bitstamp/live.ts:181: a source stopped from inside its own "down" callback still schedules a reconnect, so a failed probe comes back as a second feed.
-  it.fails("one socket when a probe failed first, none once hidden", async () => {
+  it("one socket when a probe failed first, none once hidden", async () => {
     expect(await recover(true)).toEqual({ mode: "live", whenLive: 1, whenHidden: 0 });
   });
 });
