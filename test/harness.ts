@@ -3,7 +3,7 @@ import type { Engine } from "../src/engine/engine";
 import { Side } from "../src/engine/types";
 import type { BitstampLiveSource } from "../src/sources/bitstamp/live";
 import type { SourceKind } from "../src/sources/source";
-import { Pipeline } from "../src/worker/pipeline";
+import { Pipeline, packedRestedAtSec } from "../src/worker/pipeline";
 import { FRAME_BYTES, type FrameMeta } from "../src/worker/protocol";
 
 /**
@@ -192,6 +192,9 @@ interface PipelineInternals {
   mode: SourceKind;
   engine: Engine;
   live: BitstampLiveSource | null;
+  restedAtMs: Map<number, number>;
+  ageEpochMs: number;
+  seedAtMs: number;
 }
 
 export class Rig {
@@ -220,6 +223,13 @@ export class Rig {
 
   get mode(): SourceKind {
     return this.internals.mode;
+  }
+
+  /** The rest time the cell shader reads for an order. */
+  packedRestedAtSec(id: number): number | undefined {
+    const { restedAtMs, ageEpochMs, seedAtMs } = this.internals;
+    const at = restedAtMs.get(id);
+    return at === undefined ? undefined : packedRestedAtSec(at, ageEpochMs, seedAtMs);
   }
 
   frame(): FrameMeta {

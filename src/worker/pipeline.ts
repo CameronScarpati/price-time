@@ -83,6 +83,9 @@ export class Pipeline {
   private catchUpCursorMs = 0;
   /** The moment the frame was showing when it was paused. */
   private pausedAtMs = 0;
+  /** Since when the page has been paused or hidden, null while it is
+   * watched. */
+  private awaySinceMs: Milliseconds | null = null;
 
   /** Synthetic engine-time cursor (µs) and its wall anchor. */
   private synthCursorMicro = 0;
@@ -294,7 +297,7 @@ export class Pipeline {
         // on the wall clock would be the age of the file, so a replayed
         // seed starts its orders' waiting at the seed. The understudy's seed
         // is the book already on screen, so its orders go on waiting.
-        this.detectors.bookReplaced();
+        this.detectors.restart();
         const carried = this.mode === "synthetic" ? this.restedAtMs : null;
         this.restedAtMs = new Map();
         this.seedAtMs = atMs;
@@ -338,7 +341,7 @@ export class Pipeline {
       }
     }
     this.msgWindow.push(atMs);
-    this.detectors.observe(events, atMs);
+    this.detectors.observe(events, atMs, Date.now());
   }
 
   // -------------------------------------------------------------------------
@@ -439,6 +442,8 @@ export class Pipeline {
   private probeLive(): void {
     this.stopProbing();
     if (this.configMode !== "auto" || this.mode !== "synthetic" || this.hidden) return;
+    // A paused frame keeps its book, so there is nothing to look for yet.
+    if (this.paused) return this.retryLiveSoon();
     const source = new BitstampLiveSource({
       instrument: BTCUSD,
       ...(this.wsUrl !== undefined ? { wsUrl: this.wsUrl } : {}),
@@ -449,8 +454,7 @@ export class Pipeline {
     source.start((event) => {
       if (event.type !== "status") return;
       const phase = event.status.phase;
-      // A paused frame keeps its book, so a probe that flows then has to
-      // ask again later.
+      // The pause may have come while this probe was still seeding.
       if (phase === "down" || (phase === "flowing" && this.paused)) {
         this.retryLiveSoon();
       } else if (phase === "flowing") {
@@ -511,6 +515,7 @@ export class Pipeline {
 
   fillFrame(buffer: ArrayBuffer): FrameMeta {
     const nowMs = Date.now();
+    const shownMs = this.shownMs(nowMs);
     // Keep the epoch young enough that Float32 still resolves the 120ms
     // arrival ramp. A day in gives ~10ms of resolution; re-basing shifts
     // every instance's stamp, so it counts as a book change.
@@ -518,7 +523,8 @@ export class Pipeline {
       this.ageEpochMs = nowMs;
       this.invalidateFrame();
     }
-    const nowSec = (nowMs - this.ageEpochMs) / 1000;
+    // An age is the one the order had at the moment the frame shows.
+    const nowSec = (shownMs - this.ageEpochMs) / 1000;
 
     // The buffer carries the book state it was packed from. If that is still
     // the live one, its bytes are still correct — nothing in them is derived
@@ -539,9 +545,9 @@ export class Pipeline {
 
     const glance = this.glance();
     // A paused frame shows the detectors nothing: with the messages held
-    // back, a busy market would look like one that had gone quiet.
-    const shownMs = this.shownMs(nowMs);
-    if (!this.paused) this.detectors.glance(glance, shownMs);
+    // back, a busy market would look like one that had gone quiet. Neither
+    // does a degraded one, whose messages are not arriving.
+    if (!this.paused && !this.degraded) this.detectors.glance(glance, shownMs, nowMs);
 
     this.msgWindow = this.msgWindow.filter((t) => shownMs - t < 5_000);
     const meta: FrameMeta = {
@@ -625,19 +631,49 @@ export class Pipeline {
     if (this.paused) return;
     this.pausedAtMs = this.shownMs(Date.now());
     this.paused = true;
+    this.leave();
     if (this.mode === "replay") this.replay?.pause();
   }
 
   resume(): void {
     if (!this.paused) return;
     this.paused = false;
+    this.comeBack();
     this.catchUpCursorMs = this.pauseQueue.length > 0 ? this.pauseQueue[0].atMs : 0;
     if (this.mode === "replay") this.replay?.resume();
+  }
+
+  private leave(): void {
+    this.awaySinceMs ??= Date.now();
+  }
+
+  /**
+   * Watched again. Live went on meanwhile, so its orders kept waiting. A
+   * recording and the understudy stood still, so the time away happened to
+   * none of their orders: every moment they hold moves forward by it.
+   */
+  private comeBack(): void {
+    if (this.paused || this.hidden || this.awaySinceMs === null) return;
+    const sinceMs = this.awaySinceMs;
+    const awayMs = Date.now() - sinceMs;
+    this.awaySinceMs = null;
+    if (this.mode === "live") return;
+    const later = (t: Milliseconds): Milliseconds => (t <= sinceMs ? t + awayMs : Date.now());
+    for (const [id, at] of this.restedAtMs) this.restedAtMs.set(id, later(at));
+    this.seedAtMs = later(this.seedAtMs);
+    this.tape = this.tape.map((row) => ({ ...row, atMs: later(row.atMs) }));
+    this.pauseQueue = this.pauseQueue.map((held) => ({ ...held, atMs: later(held.atMs) }));
+    this.tradeTimes = this.tradeTimes.map(later);
+    this.createTimes = this.createTimes.map(later);
+    this.msgWindow = this.msgWindow.map(later);
+    this.detectors.restart();
+    this.invalidateFrame();
   }
 
   setHidden(hidden: boolean): void {
     this.hidden = hidden;
     if (hidden) {
+      this.leave();
       // A hidden tab must not stream (battery, data): drop the socket; the
       // synthetic understudy is not started either — nothing is watching.
       if (this.mode === "live") {
@@ -648,6 +684,7 @@ export class Pipeline {
       this.stopProbing();
       if (this.mode === "replay") this.replay?.pause();
     } else {
+      this.comeBack();
       if (this.mode === "live" && this.live === null && this.configMode !== "synthetic") {
         this.startLive();
       }
@@ -711,7 +748,7 @@ export class Pipeline {
           aheadSats: cum,
           queuePosition: position,
           queueLength: level.count,
-          ageSec: at === undefined ? 0 : (Date.now() - at) / 1000,
+          ageSec: at === undefined ? 0 : (this.shownMs(Date.now()) - at) / 1000,
           liquidation: (store.flags[slot] & 1) !== 0,
         };
       }
@@ -745,7 +782,7 @@ export class Pipeline {
           aheadSats: cum,
           queuePosition: position,
           queueLength: level.count,
-          ageSec: at === undefined ? 0 : (Date.now() - at) / 1000,
+          ageSec: at === undefined ? 0 : (this.shownMs(Date.now()) - at) / 1000,
           liquidation: (store.flags[slot] & 1) !== 0,
         };
       }

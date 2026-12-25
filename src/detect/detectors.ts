@@ -14,6 +14,8 @@ import { formatDecimal } from "../sources/bitstamp/decimal";
  * when it arrived, and a glance's is the moment the frame shows. The two run
  * together except while a pause is caught up, when both lag the clock and
  * run faster than it, so a duration or a pace is still the market's own.
+ * The one exception is the caption cooldown: it paces the reading, so it
+ * runs on the viewer's clock, which the pipeline hands in beside the other.
  */
 
 export interface BookGlance {
@@ -57,10 +59,16 @@ const VACUUM_BASELINE_MS = 10_000;
  * with: three of the ten-second windows a storm is measured in. */
 const CANCEL_BASELINE_MS = 30_000;
 
+/** How fast the usual pace follows the current one: the time constant of its
+ * average. By elapsed time, so the frame rate has no say in it. */
+const CANCEL_PACE_TAU_MS = 16_700;
+
 export class Detectors {
   private caption: { text: string; id: number } | null = null;
   private captionSeq = 0;
-  private lastCaptionAt = new Map<string, number>();
+  /** When each kind of caption last spoke, on the viewer's clock. */
+  private lastCaptionAt = new Map<string, Milliseconds>();
+  private viewerMs: Milliseconds = 0;
 
   private sweep: SweepState | null = null;
   private watchingRefill: SweepState | null = null;
@@ -71,6 +79,7 @@ export class Detectors {
   /** Cancels since the first look, while that measurement runs. */
   private cancelsWatched = 0;
   private cancelsWatchedSinceMs: Milliseconds | null = null;
+  private cancelPaceAtMs: Milliseconds = 0;
   private msgTimes: number[] = [];
   private lastTradeTick: PriceTick | null = null;
   private quietSince: number | null = null;
@@ -82,7 +91,8 @@ export class Detectors {
   private twoSidedSinceMs: Milliseconds | null = null;
 
   /** Feed one batch of engine events that arrived at `nowMs`. */
-  observe(events: readonly EngineEvent[], nowMs: Milliseconds): void {
+  observe(events: readonly EngineEvent[], nowMs: Milliseconds, viewerMs: Milliseconds = nowMs): void {
+    this.viewerMs = viewerMs;
     for (const event of events) {
       if (event.kind === "trade") {
         this.msgTimes.push(nowMs);
@@ -100,7 +110,7 @@ export class Detectors {
 
   private observeTrade(tick: PriceTick, sats: Sats, aggressor: Side, nowMs: Milliseconds): void {
     if (this.sweep !== null && (this.sweep.aggressor !== aggressor || nowMs - this.sweep.startedMs > 400)) {
-      this.finishSweep(nowMs);
+      this.finishSweep();
     }
     if (this.sweep === null) {
       this.sweep = { aggressor, ticks: new Set(), sats: 0, startedMs: nowMs, lastMs: nowMs };
@@ -110,7 +120,7 @@ export class Detectors {
     this.sweep.lastMs = nowMs;
   }
 
-  private finishSweep(nowMs: Milliseconds): void {
+  private finishSweep(): void {
     const s = this.sweep;
     this.sweep = null;
     // Three levels AND meaningful size: tiny orders tick through levels
@@ -121,15 +131,15 @@ export class Detectors {
     this.say(
       "sweep",
       `a ${verb} just swept ${s.ticks.size} levels: ${btc(s.sats)} in ${ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`}`,
-      nowMs,
       8_000,
     );
     this.watchingRefill = s;
   }
 
   /** Called once per frame with the current book glance. */
-  glance(book: BookGlance, nowMs: Milliseconds): void {
-    if (this.sweep !== null && nowMs - this.sweep.startedMs > 400) this.finishSweep(nowMs);
+  glance(book: BookGlance, nowMs: Milliseconds, viewerMs: Milliseconds = nowMs): void {
+    this.viewerMs = viewerMs;
+    if (this.sweep !== null && nowMs - this.sweep.startedMs > 400) this.finishSweep();
 
     // Refill: the near-book recovers to its pre-sweep neighborhood.
     const w = this.watchingRefill;
@@ -139,7 +149,7 @@ export class Detectors {
       if (w.depthAfter === undefined) {
         w.depthAfter = near;
       } else if (near >= w.depthAfter + w.sats * 0.7 && elapsed > 5_000) {
-        this.say("refill", `the hole just refilled: ${(elapsed / 1000).toFixed(0)}s to heal`, nowMs, 20_000);
+        this.say("refill", `the hole just refilled: ${(elapsed / 1000).toFixed(0)}s to heal`, 20_000);
         this.watchingRefill = null;
       } else if (elapsed > 120_000) {
         this.watchingRefill = null;
@@ -157,15 +167,17 @@ export class Detectors {
       const watchedMs = nowMs - this.cancelsWatchedSinceMs;
       if (watchedMs >= CANCEL_BASELINE_MS) {
         this.cancelBaselinePerSec = this.cancelsWatched / (watchedMs / 1000);
+        this.cancelPaceAtMs = nowMs;
       }
     } else {
-      const usual = this.cancelBaselinePerSec * 0.999 + cancelsPerSec * 0.001;
+      const keep = Math.exp(-(nowMs - this.cancelPaceAtMs) / CANCEL_PACE_TAU_MS);
+      this.cancelPaceAtMs = nowMs;
+      const usual = this.cancelBaselinePerSec * keep + cancelsPerSec * (1 - keep);
       this.cancelBaselinePerSec = usual;
       if (cancelsPerSec > usual * 3 && this.cancelTimes.length > 120) {
         this.say(
           "cancel-storm",
           `${this.cancelTimes.length} quotes pulled in 10s: ${(cancelsPerSec / Math.max(usual, 0.1)).toFixed(0)}× the usual pace`,
-          nowMs,
           30_000,
         );
       }
@@ -178,7 +190,7 @@ export class Detectors {
     // touch to measure, which is also what a side swept out entirely looks
     // like: that holds the baseline, so the frame the wiped side starts to
     // refill is the vacuum. A book that is really new resets it
-    // (bookReplaced).
+    // (restart).
     const { bidDepthNearSats: bid, askDepthNearSats: ask } = book;
     const thin = Math.min(bid, ask);
     const thick = Math.max(bid, ask);
@@ -187,7 +199,7 @@ export class Detectors {
       this.twoSidedSinceMs = null;
       if (stood && thick > 10_000_000) {
         const side = bid < ask ? "bid" : "offer";
-        this.say("vacuum", `the ${side} side just emptied near the touch: a liquidity vacuum`, nowMs, 30_000);
+        this.say("vacuum", `the ${side} side just emptied near the touch: a liquidity vacuum`, 30_000);
       }
     } else if (thick > 0) {
       this.twoSidedSinceMs ??= nowMs;
@@ -198,23 +210,18 @@ export class Detectors {
     if (this.msgTimes.length < 40) {
       this.quietSince ??= nowMs;
       if (nowMs - this.quietSince > 30_000) {
-        this.say("quiet", "a quiet market: single orders are events now", nowMs, 120_000);
+        this.say("quiet", "a quiet market: single orders are events now", 120_000);
       }
     } else {
       this.quietSince = null;
     }
   }
 
-  /** The book was replaced wholesale (a seed, including every source's
-   * first): nothing before it is a baseline for what comes after. */
-  bookReplaced(): void {
+  /** The watch was broken: the book was replaced wholesale (a seed, including
+   * every source's first), or the market stood still while nobody looked.
+   * Nothing before that is a baseline for what comes after. */
+  restart(): void {
     this.twoSidedSinceMs = null;
-  }
-
-  /** Another source took over: its market has no past here yet. The caption
-   * cooldowns stay, since they are about the viewer. */
-  sourceReplaced(): void {
-    this.bookReplaced();
     this.sweep = null;
     this.watchingRefill = null;
     this.cancelTimes = [];
@@ -222,15 +229,21 @@ export class Detectors {
     this.cancelsWatched = 0;
     this.cancelsWatchedSinceMs = null;
     this.msgTimes = [];
-    this.lastTradeTick = null;
     this.quietSince = null;
+  }
+
+  /** Another source took over: its market has no past here yet. The caption
+   * cooldowns stay, since they are about the viewer. */
+  sourceReplaced(): void {
+    this.restart();
+    this.lastTradeTick = null;
     this.caption = null;
   }
 
-  private say(key: string, text: string, nowMs: Milliseconds, cooldownMs: Milliseconds): void {
+  private say(key: string, text: string, cooldownMs: Milliseconds): void {
     const last = this.lastCaptionAt.get(key);
-    if (last !== undefined && nowMs - last < cooldownMs) return;
-    this.lastCaptionAt.set(key, nowMs);
+    if (last !== undefined && this.viewerMs - last < cooldownMs) return;
+    this.lastCaptionAt.set(key, this.viewerMs);
     this.caption = { text, id: ++this.captionSeq };
   }
 

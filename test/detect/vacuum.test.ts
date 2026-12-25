@@ -38,7 +38,7 @@ const vacuumSaid = (d: Detectors) => d.currentCaption()?.text.includes("vacuum")
 describe("vacuum detector", () => {
   it("stays silent while a book assembles from nothing, one side first", () => {
     const d = new Detectors();
-    d.bookReplaced();
+    d.restart();
     hold(d, 0, 300, 0, 0); // empty
     hold(d, 300, 800, 91.7 * M, 5.3 * M); // the cold-start shape that was narrated
     expect(d.currentCaption()).toBeNull();
@@ -48,7 +48,7 @@ describe("vacuum detector", () => {
 
   it("speaks when a side that stood empties", () => {
     const d = new Detectors();
-    d.bookReplaced();
+    d.restart();
     hold(d, 0, 12_000, 80 * M, 60 * M); // two-sided, established
     expect(d.currentCaption()).toBeNull();
     hold(d, 12_000, 12_100, 80 * M, 2 * M); // the offer side empties
@@ -57,7 +57,7 @@ describe("vacuum detector", () => {
 
   it("needs the baseline to have stood long enough", () => {
     const d = new Detectors();
-    d.bookReplaced();
+    d.restart();
     hold(d, 0, 4_000, 80 * M, 60 * M); // two-sided, but only for 4s
     hold(d, 4_000, 4_100, 80 * M, 2 * M);
     expect(d.currentCaption()).toBeNull();
@@ -65,7 +65,7 @@ describe("vacuum detector", () => {
 
   it("treats a side swept out entirely as the vacuum it is", () => {
     const d = new Detectors();
-    d.bookReplaced();
+    d.restart();
     hold(d, 0, 12_000, 80 * M, 60 * M);
     // The asks are gone altogether: no touch, so the glance reads 0/0 ...
     hold(d, 12_000, 12_200, 0, 0);
@@ -77,7 +77,7 @@ describe("vacuum detector", () => {
 
   it("says a lasting imbalance once, not every cooldown", () => {
     const d = new Detectors();
-    d.bookReplaced();
+    d.restart();
     hold(d, 0, 12_000, 80 * M, 60 * M);
     // Well past the 30s cooldown, the same lopsided book throughout.
     expect(hold(d, 12_000, 80_000, 80 * M, 2 * M).size).toBe(1);
@@ -86,7 +86,7 @@ describe("vacuum detector", () => {
   it("starts over when the book is replaced", () => {
     const d = new Detectors();
     hold(d, 0, 12_000, 80 * M, 60 * M);
-    d.bookReplaced(); // a new seed: the old book is no baseline for this one
+    d.restart(); // a new seed: the old book is no baseline for this one
     hold(d, 12_000, 12_500, 80 * M, 2 * M);
     expect(d.currentCaption()).toBeNull();
   });

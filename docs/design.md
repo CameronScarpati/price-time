@@ -168,13 +168,20 @@ Every dependency defended in a sentence; everything else is written here.
   three.js/pixi/regl would add hundreds of KB to avoid ~300 lines of GL setup.
 - **Playwright (dev-only)** — smoke screenshots in CI using the preinstalled
   Chromium; not shipped.
-- **No linter.** The static check is `tsc --noEmit` in strict mode with
-  `noFallthroughCasesInSwitch`, `noImplicitOverride` and
-  `exactOptionalPropertyTypes` on; it gates every `pnpm build` and is the first
-  check in CI. Correctness is carried by the tests: golden streams, invariant
-  property suites with canaries for the oracle itself, and the replay played end
-  to end. What a linter would add here is mostly style, which is kept by matching
-  the surrounding code, so it would be a dependency and a config for little.
+- **oxlint (dev-only)** — holds the rules a type cannot, over `src`, `test` and
+  `tools`. Module boundaries: the engine imports nothing outside itself, and the
+  main thread reaches the worker only through `worker/protocol`. Clocks and
+  randomness: engine, simulation, packer, detectors and layout read no clock, and
+  randomness comes from the seeded generator. Venue numbers: a small rule of our
+  own (`tools/lint/venue-numbers.js`) reports a venue decimal turned into a float.
+- **oxfmt (dev-only)** — holds the layout of the code at 110 columns, so no change
+  carries a reformatting with it.
+
+The static check is `tsc --noEmit` in strict mode with `noFallthroughCasesInSwitch`,
+`noImplicitOverride` and `exactOptionalPropertyTypes` on; it gates every `pnpm build`
+and is the first check in CI. Correctness is carried by the tests: golden streams,
+invariant property suites with canaries for the oracle itself, and the replay played
+end to end.
 
 Prices are integer cents (`PriceTick`), sizes integer satoshis (`Sats`). Both fit
 exactly in JS numbers (2.1e15 sats max < 2^53). No floating point in the engine —
@@ -932,7 +939,8 @@ src/
                  layouts (seam, spine), overlay (canvas 2d)
   ui/            provenance, inspector, tape, controls, explainer, narrator
   app.ts
-tools/           capture, dev-relay, net-probe, screenshot, smoke
+tools/           capture, dev-relay, net-probe, screenshot, smoke;
+                 lint/ (the venue-numbers rule)
 docs/            brief.md, design.md, craft.md, reconstruction.md, verifying.md
 .claude/skills/  book-reconstruction, engine-invariants, device-performance,
                  truth-rules, visual-craft, verifying-a-change
