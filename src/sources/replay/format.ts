@@ -1,3 +1,4 @@
+import type { Milliseconds } from "../../engine/types";
 import type { RawMessage, RawSnapshot } from "../bitstamp/messages";
 
 /**
@@ -6,7 +7,7 @@ import type { RawMessage, RawSnapshot } from "../bitstamp/messages";
  * milliseconds since capture start — replay pacing preserves real gaps.
  */
 export type CaptureRecord =
-  | { type: "meta"; pair: string; startedAtMs: number; plannedSeconds: number }
+  | { type: "meta"; pair: string; startedAtMs: Milliseconds; plannedSeconds: number }
   | { type: "snapshot"; at: number; data: RawSnapshot }
   | { type: "msg"; at: number; data: RawMessage }
   | { type: "closing_snapshot"; at: number; data: RawSnapshot };

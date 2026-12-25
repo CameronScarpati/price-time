@@ -1,3 +1,4 @@
+import type { Micro } from "../../engine/types";
 import type { SourceEvent } from "../source";
 
 /**
@@ -15,7 +16,7 @@ import type { SourceEvent } from "../source";
  * later millisecond than the first buffered order message. With nothing
  * buffered there is no evidence either way, and that is not coverage.
  */
-export function snapshotCoversStream(snapMicro: number, firstStreamMicro: number | null): boolean {
+export function snapshotCoversStream(snapMicro: Micro, firstStreamMicro: Micro | null): boolean {
   if (firstStreamMicro === null) return false;
   return snapMicro >= (Math.floor(firstStreamMicro / 1000) + 1) * 1000;
 }
@@ -44,7 +45,7 @@ export function firstOrderMicro(buffered: readonly SourceEvent[]): number | null
  * ends at the same book: the commands are idempotent, and a removal in that same
  * millisecond is in the buffer behind it.
  */
-export function predatesSnapshot(event: SourceEvent, snapMicro: number): boolean {
+export function predatesSnapshot(event: SourceEvent, snapMicro: Micro): boolean {
   return (
     event.type === "command" &&
     (event.cmd.kind === "rest" || event.cmd.kind === "reduce") &&

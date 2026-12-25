@@ -7,16 +7,26 @@
  * engine never touches floating point arithmetic on market quantities.
  */
 
+declare const unit: unique symbol;
+/**
+ * A number that knows its unit. Plain numbers fit any unit, and arithmetic
+ * gives a plain number back, but a value of one unit is refused where another
+ * is wanted: ticks for sats, milliseconds for seconds.
+ */
+type In<U extends string> = number & { readonly [unit]?: U };
+
 /** Integer price in ticks (cents). */
-export type PriceTick = number;
+export type PriceTick = In<"tick">;
 /** Integer quantity in satoshis. */
-export type Sats = number;
+export type Sats = In<"sats">;
 /** Venue order id (Bitstamp ids are < 2^53, exact in a JS number). */
-export type OrderId = number;
+export type OrderId = In<"order id">;
 /** Monotonic engine sequence number; defines time priority. Lower = earlier. */
-export type Seq = number;
+export type Seq = In<"seq">;
 /** Venue microsecond timestamp (informational; priority comes from Seq). */
-export type Micro = number;
+export type Micro = In<"microseconds">;
+export type Milliseconds = In<"milliseconds">;
+export type Seconds = In<"seconds">;
 
 export const Side = { Bid: 0, Ask: 1 } as const;
 export type Side = (typeof Side)[keyof typeof Side];

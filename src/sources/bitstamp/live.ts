@@ -1,3 +1,4 @@
+import type { Milliseconds, PriceTick, Micro } from "../../engine/types";
 import type { FlowSource, SourceEvent, SourceSink } from "../source";
 import { isOrderMessage, isTradeMessage } from "./messages";
 import type { RawMessage, RawOrderMessage, RawSnapshot } from "./messages";
@@ -15,7 +16,7 @@ export interface LiveSourceConfig {
    * while a side is empty, undefined while the local book is held at an
    * earlier moment than the stream and so says nothing about it. */
   localTopOfBook?: () => TopOfBook | null | undefined;
-  divergenceIntervalMs?: number;
+  divergenceIntervalMs?: Milliseconds;
   divergenceToleranceTicks?: number;
 }
 
@@ -50,7 +51,7 @@ export class BitstampLiveSource implements FlowSource {
   private readonly wsUrl: string;
   private readonly restBase: string;
   private readonly localTopOfBook: LiveSourceConfig["localTopOfBook"];
-  private readonly divergenceIntervalMs: number;
+  private readonly divergenceIntervalMs: Milliseconds;
   private readonly divergenceToleranceTicks: number;
 
   private sink: SourceSink | null = null;
@@ -122,7 +123,7 @@ export class BitstampLiveSource implements FlowSource {
     if (event.type === "command" && "micro" in event.cmd) this.recordTop(event.cmd.micro);
   }
 
-  private recordTop(micro: number): void {
+  private recordTop(micro: Micro): void {
     const top = this.localTopOfBook?.();
     // Held back, this message did not reach the local book, and no earlier
     // entry stands for the moments since: the record starts over.
@@ -323,8 +324,8 @@ export class BitstampLiveSource implements FlowSource {
   private async checkDivergence(): Promise<void> {
     if (this.phase !== "flowing" || !this.localTopOfBook) return;
     const generation = this.generation;
-    let reference: { bidTick: number; askTick: number };
-    let referenceMicro: number;
+    let reference: { bidTick: PriceTick; askTick: PriceTick };
+    let referenceMicro: Micro;
     try {
       const res = await fetch(`${this.restBase}/order_book/${this.instrument.pair}/?group=1`, {
         cache: "no-store",

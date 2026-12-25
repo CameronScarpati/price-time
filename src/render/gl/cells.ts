@@ -1,3 +1,4 @@
+import type { Seconds } from "../../engine/types";
 import { FRAME_HEADER_FLOATS, FRAME_STRIDE } from "../../worker/protocol";
 import { splitCenterForGpu } from "../layout";
 import { cornerBuffer, createProgram } from "./context";
@@ -219,7 +220,7 @@ export interface CellUniforms {
   dpr: number;
   /** The frame's pack-time clock (worker epoch); the shader turns it and each
    * order's restedAtSec into age. */
-  nowSec: number;
+  nowSec: Seconds;
   /** Chrome exclusion: px from the top / bottom edge inside which the field
    * fades to zero (control band, provenance line). */
   bandTopPx: number;

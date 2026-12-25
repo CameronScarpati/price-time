@@ -1,7 +1,7 @@
 import type { Engine } from "../engine/engine";
 import { NIL } from "../engine/store";
 import { FLAG_LIQUIDATION } from "../engine/store";
-import { Side } from "../engine/types";
+import { Side, type Sats } from "../engine/types";
 import { FRAME_HEADER_FLOATS, FRAME_MAX_INSTANCES, FRAME_STRIDE, Header, TICK_SPLIT } from "./protocol";
 
 /**
@@ -21,7 +21,7 @@ export function packFrame(
   engine: Engine,
   buffer: ArrayBuffer,
   restedAtSecOf: (slot: number) => number,
-): { instances: number; droppedFarOrders: number; coreMedianSats: number } {
+): { instances: number; droppedFarOrders: number; coreMedianSats: Sats } {
   const f32 = new Float32Array(buffer);
   const store = engine.store;
   let write = FRAME_HEADER_FLOATS;

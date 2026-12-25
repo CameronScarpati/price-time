@@ -1,3 +1,4 @@
+import type { Milliseconds } from "../engine/types";
 import {
   FRAME_BYTES,
   FRAME_HEADER_FLOATS,
@@ -125,7 +126,7 @@ export class Renderer {
 
   private lastFrameMs = 0;
   /** Frame-time ring for the HUD and the recorded budget numbers. */
-  readonly frameTimesMs: number[] = [];
+  readonly frameTimesMs: Milliseconds[] = [];
   private frameTimeAt = 0;
   private lastRevision = -1;
   private bookChangedAtMs = 0;
@@ -196,7 +197,7 @@ export class Renderer {
   }
 
   /** One animation frame: request the next state, draw the current one. */
-  tick(nowMs: number): void {
+  tick(nowMs: Milliseconds): void {
     const dtMs = this.lastFrameMs === 0 ? 16.7 : nowMs - this.lastFrameMs;
     this.lastFrameMs = nowMs;
     // Ring, not push/shift: Array#shift moves every element, and this runs on
@@ -387,7 +388,7 @@ export class Renderer {
    * dip's start. Discrete events no longer spawn anything to draw — a trade
    * is visible as the bar it consumed getting shorter, and a cancel as the
    * cell going; both are the book itself changing, not an effect over it. */
-  private consumeMeta(meta: FrameMeta, nowMs: number): void {
+  private consumeMeta(meta: FrameMeta, nowMs: Milliseconds): void {
     if (meta.transition !== null) this.transitionStartMs = nowMs;
     this.lengthScale.frame(meta);
     // Where the old book's mid travelled says nothing about the new one.

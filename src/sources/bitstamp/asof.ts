@@ -1,3 +1,4 @@
+import type { PriceTick, Micro } from "../../engine/types";
 /**
  * The local top of book as it stood after each recent stream message, so it
  * can be compared with a REST book at that book's own moment.
@@ -13,12 +14,12 @@
  * book at a moment is the book after the last message at or before it.
  */
 export interface TopOfBook {
-  bidTick: number;
-  askTick: number;
+  bidTick: PriceTick;
+  askTick: PriceTick;
 }
 
 interface Entry {
-  micro: number;
+  micro: Micro;
   top: TopOfBook | null;
 }
 
@@ -33,7 +34,7 @@ export class TopOfBookHistory {
   }
 
   /** The top of book after the message stamped `micro` was applied. */
-  record(micro: number, top: TopOfBook | null): void {
+  record(micro: Micro, top: TopOfBook | null): void {
     const last = this.entries[this.entries.length - 1];
     // A drain can replay a deletion stamped before the seed it lands on.
     // The state it leaves is the state from the newest stamp seen onward.
@@ -59,7 +60,7 @@ export class TopOfBookHistory {
    * not reach back that far, which is no evidence about the book at all;
    * `null` when the book had only one side then.
    */
-  asOf(micro: number): TopOfBook | null | undefined {
+  asOf(micro: Micro): TopOfBook | null | undefined {
     const ms = Math.floor(micro / 1000);
     for (let i = this.entries.length - 1; i >= 0; i--) {
       if (Math.floor(this.entries[i].micro / 1000) <= ms) return this.entries[i].top;

@@ -1,6 +1,14 @@
 import { Engine } from "../engine/engine";
 import { NIL } from "../engine/store";
-import { Side, type EngineEvent, type MatchAuthority, type SeedOrder } from "../engine/types";
+import {
+  Side,
+  type EngineEvent,
+  type MatchAuthority,
+  type SeedOrder,
+  type Milliseconds,
+  type PriceTick,
+  type Sats,
+} from "../engine/types";
 import { Detectors, type BookGlance } from "../detect/detectors";
 import { BitstampLiveSource } from "../sources/bitstamp/live";
 import { BTCUSD } from "../sources/bitstamp/normalize";
@@ -71,7 +79,7 @@ export class Pipeline {
   private packTimes: number[] = [];
 
   private paused = false;
-  private pauseQueue: { event: SourceEvent; atMs: number }[] = [];
+  private pauseQueue: { event: SourceEvent; atMs: Milliseconds }[] = [];
   private catchUpCursorMs = 0;
   /** The moment the frame was showing when it was paused. */
   private pausedAtMs = 0;
@@ -80,10 +88,10 @@ export class Pipeline {
   private synthCursorMicro = 0;
   private lastPumpMs = 0;
 
-  private liveDownSinceMs: number | null = null;
+  private liveDownSinceMs: Milliseconds | null = null;
   private hidden = false;
   private syntheticSeededFromLive = false;
-  private crossedSinceMs: number | null = null;
+  private crossedSinceMs: Milliseconds | null = null;
 
   // Live-texture calibration for the synthetic understudy.
   private createTimes: number[] = [];
@@ -144,7 +152,7 @@ export class Pipeline {
   }
 
   /** The moment of the market the frame shows: now, except while holding. */
-  private shownMs(nowMs: number): number {
+  private shownMs(nowMs: Milliseconds): Milliseconds {
     if (this.paused) return this.pausedAtMs;
     return this.pauseQueue.length > 0 ? Math.min(this.catchUpCursorMs, nowMs) : nowMs;
   }
@@ -266,7 +274,7 @@ export class Pipeline {
 
   /** `atMs` is when the event arrived here, which for a buffered one is
    * earlier than now: an order has waited since then, not since playback. */
-  private applyEvent(event: SourceEvent, atMs: number): void {
+  private applyEvent(event: SourceEvent, atMs: Milliseconds): void {
     if (event.type === "command") {
       // Unconditional, and deliberately so: "a command reached the engine"
       // is a rule one can check by reading this line, where "an event came
@@ -300,7 +308,7 @@ export class Pipeline {
     // second visual truth; state and animation both flow from the engine.
   }
 
-  private afterEngineEvents(events: EngineEvent[], atMs: number): void {
+  private afterEngineEvents(events: EngineEvent[], atMs: Milliseconds): void {
     for (const event of events) {
       switch (event.kind) {
         case "rested":
@@ -456,7 +464,7 @@ export class Pipeline {
     });
   }
 
-  private updateVol(nowMs: number): void {
+  private updateVol(nowMs: Milliseconds): void {
     if (nowMs - this.lastVolSampleMs < 1000) return;
     // Keep the calibration windows bounded — these grow at message rate and
     // the piece is built for long looks.
@@ -567,7 +575,7 @@ export class Pipeline {
     this.bookRevision = (this.bookRevision % 8_388_607) + 1;
   }
 
-  private packRate(nowMs: number): number {
+  private packRate(nowMs: Milliseconds): number {
     this.packTimes = this.packTimes.filter((t) => nowMs - t < 1000);
     return this.packTimes.length;
   }
@@ -602,7 +610,7 @@ export class Pipeline {
     return sorted[Math.min(Math.floor(q * sorted.length), sorted.length - 1)];
   }
 
-  private clock(nowMs: number): ClockInfo {
+  private clock(nowMs: Milliseconds): ClockInfo {
     if (this.paused) {
       const oldest = this.pauseQueue[0];
       return { state: "paused", behindMs: oldest === undefined ? 0 : nowMs - oldest.atMs, speed: 0 };
@@ -661,8 +669,8 @@ export class Pipeline {
     sides: readonly Side[],
     tickAt: number,
     reachTicks: number,
-    cumSats: number,
-    satsSlop: number,
+    cumSats: Sats,
+    satsSlop: Sats,
     tickMin = 1,
     tickMax = Infinity,
   ): InspectionResult | null {
@@ -683,7 +691,7 @@ export class Pipeline {
     return null;
   }
 
-  private inspectLevel(side: Side, tick: number, cumSats: number, satsSlop: number): InspectionResult | null {
+  private inspectLevel(side: Side, tick: PriceTick, cumSats: Sats, satsSlop: Sats): InspectionResult | null {
     const level = this.engine.sideBook(side).levels.get(tick);
     if (level === undefined || cumSats > level.totalSats + satsSlop) return null;
     const store = this.engine.store;
@@ -782,7 +790,7 @@ export class Pipeline {
  * CONSTANT floor, not one relative to now, or an ancient order would
  * re-write itself on every frame and defeat the whole point.
  */
-export function packedRestedAtSec(atMs: number, epochMs: number, seedAtMs: number): number {
+export function packedRestedAtSec(atMs: Milliseconds, epochMs: Milliseconds, seedAtMs: Milliseconds): number {
   const shown = atMs <= seedAtMs ? atMs - ARRIVAL_RAMP_MS : atMs;
   return Math.max((shown - epochMs) / 1000, -1_000_000);
 }

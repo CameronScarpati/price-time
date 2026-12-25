@@ -1,4 +1,4 @@
-import type { EngineEvent, PriceTick, Sats, Side } from "../engine/types";
+import type { EngineEvent, PriceTick, Sats, Side, Milliseconds } from "../engine/types";
 import { Side as S } from "../engine/types";
 import { formatDecimal } from "../sources/bitstamp/decimal";
 
@@ -17,7 +17,7 @@ import { formatDecimal } from "../sources/bitstamp/decimal";
  */
 
 export interface BookGlance {
-  midTick: number;
+  midTick: PriceTick;
   spreadTicks: number;
   bidDepthNearSats: Sats;
   askDepthNearSats: Sats;
@@ -28,9 +28,9 @@ interface SweepState {
   aggressor: Side;
   ticks: Set<PriceTick>;
   sats: Sats;
-  startedMs: number;
+  startedMs: Milliseconds;
   /** When its last trade so far arrived; the sweep ended there. */
-  lastMs: number;
+  lastMs: Milliseconds;
   /** Near-side depth when the sweep ended; the refill detector's baseline. */
   depthAfter?: Sats;
 }
@@ -70,7 +70,7 @@ export class Detectors {
   private cancelBaselinePerSec: number | null = null;
   /** Cancels since the first look, while that measurement runs. */
   private cancelsWatched = 0;
-  private cancelsWatchedSinceMs: number | null = null;
+  private cancelsWatchedSinceMs: Milliseconds | null = null;
   private msgTimes: number[] = [];
   private lastTradeTick: PriceTick | null = null;
   private quietSince: number | null = null;
@@ -79,10 +79,10 @@ export class Detectors {
    * book assembles from nothing and one side routinely fills first. Without
    * this, 7 of 30 synthetic seeds narrated a vacuum in their first half
    * second (measured: 90s fake-timer runs of the pipeline, seeds 1-30). */
-  private twoSidedSinceMs: number | null = null;
+  private twoSidedSinceMs: Milliseconds | null = null;
 
   /** Feed one batch of engine events that arrived at `nowMs`. */
-  observe(events: readonly EngineEvent[], nowMs: number): void {
+  observe(events: readonly EngineEvent[], nowMs: Milliseconds): void {
     for (const event of events) {
       if (event.kind === "trade") {
         this.msgTimes.push(nowMs);
@@ -98,7 +98,7 @@ export class Detectors {
     }
   }
 
-  private observeTrade(tick: PriceTick, sats: Sats, aggressor: Side, nowMs: number): void {
+  private observeTrade(tick: PriceTick, sats: Sats, aggressor: Side, nowMs: Milliseconds): void {
     if (this.sweep !== null && (this.sweep.aggressor !== aggressor || nowMs - this.sweep.startedMs > 400)) {
       this.finishSweep(nowMs);
     }
@@ -110,7 +110,7 @@ export class Detectors {
     this.sweep.lastMs = nowMs;
   }
 
-  private finishSweep(nowMs: number): void {
+  private finishSweep(nowMs: Milliseconds): void {
     const s = this.sweep;
     this.sweep = null;
     // Three levels AND meaningful size: tiny orders tick through levels
@@ -128,7 +128,7 @@ export class Detectors {
   }
 
   /** Called once per frame with the current book glance. */
-  glance(book: BookGlance, nowMs: number): void {
+  glance(book: BookGlance, nowMs: Milliseconds): void {
     if (this.sweep !== null && nowMs - this.sweep.startedMs > 400) this.finishSweep(nowMs);
 
     // Refill: the near-book recovers to its pre-sweep neighborhood.
@@ -227,7 +227,7 @@ export class Detectors {
     this.caption = null;
   }
 
-  private say(key: string, text: string, nowMs: number, cooldownMs: number): void {
+  private say(key: string, text: string, nowMs: Milliseconds, cooldownMs: Milliseconds): void {
     const last = this.lastCaptionAt.get(key);
     if (last !== undefined && nowMs - last < cooldownMs) return;
     this.lastCaptionAt.set(key, nowMs);

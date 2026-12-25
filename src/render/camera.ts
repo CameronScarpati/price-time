@@ -1,3 +1,4 @@
+import type { Milliseconds } from "../engine/types";
 /**
  * The camera is pure presentation — it decides where you look, never what is
  * there — and it never moves on its own: every motion traces to data (the
@@ -79,12 +80,12 @@ export class Camera {
   private touchCapPpt = Infinity;
   /** The cap the latest pack asks for. */
   private rawCapPpt = Infinity;
-  private capTightSinceMs: number | null = null;
+  private capTightSinceMs: Milliseconds | null = null;
   private capPending = 0;
   /** The uncapped bird's-eye fit for the latest pack. */
   private fitPpt = 8;
   /** When the mid first went past the deadband; null while inside it. */
-  private driftSinceMs: number | null = null;
+  private driftSinceMs: Milliseconds | null = null;
   private targetCenter = 0;
   /** Recent mids, oldest first, at most one per TRAVEL_SAMPLE_MS. */
   private travel: { ms: number; tick: number }[] = [];
@@ -127,7 +128,7 @@ export class Camera {
     spreadTicks: number,
     viewH: number,
     profile: { frac: number; minPpt: number; maxPpt: number },
-    nowMs?: number,
+    nowMs?: Milliseconds,
   ): void {
     if (midTick === 0) return;
     // A crossed pack (spread < 0) is not a frame to stand on. Live flow
@@ -181,7 +182,7 @@ export class Camera {
     this.travel.length = 0;
   }
 
-  private rememberMid(tick: number, nowMs: number): void {
+  private rememberMid(tick: number, nowMs: Milliseconds): void {
     const last = this.travel[this.travel.length - 1];
     if (last === undefined || nowMs - last.ms >= TRAVEL_SAMPLE_MS) {
       this.travel.push({ ms: nowMs, tick });
@@ -196,7 +197,7 @@ export class Camera {
    * the auto path answers only through its deadband). A wider one tightens
    * it only once it has held for REFRAME_HOLD_MS, and then to the loosest
    * cap seen over that stretch — the widening that actually persisted. */
-  private settleCap(nowMs: number): void {
+  private settleCap(nowMs: Milliseconds): void {
     const raw = this.rawCapPpt;
     if (raw >= this.touchCapPpt) {
       this.touchCapPpt = raw;
@@ -243,7 +244,7 @@ export class Camera {
 
   /** Advance the camera by `dtMs`. In reduced motion the designed moves are
    * cut rather than eased — the same decisions, without the travel. */
-  update(dtMs: number, nowMs: number, reduced: boolean): void {
+  update(dtMs: Milliseconds, nowMs: Milliseconds, reduced: boolean): void {
     if (!this.initialized) return;
     this.settleCap(nowMs);
     this.autoPxPerTick = Math.max(Math.min(this.fitPpt, this.touchCapPpt), 0.05);
@@ -363,7 +364,7 @@ export class Camera {
   /** False until the first update() of a move has fixed its endpoint. */
   private transitionPlanned = false;
 
-  private beginTransition(nowMs: number): void {
+  private beginTransition(nowMs: Milliseconds): void {
     this.glideDurMs = 0;
     this.driftSinceMs = null;
     this.transitionStartMs = nowMs;
@@ -426,7 +427,7 @@ export class Camera {
     this.planGlide(base + dTicks, 220, 480);
   }
 
-  private planGlide(endTick: number, minDurMs: number, maxDurMs: number): void {
+  private planGlide(endTick: number, minDurMs: Milliseconds, maxDurMs: Milliseconds): void {
     // A fling into the boundary eases onto it and stops — the clamp shortens
     // the glide's distance, and the ease-out makes the arrival look meant.
     let end = this.clampCenter(endTick);

@@ -1,4 +1,4 @@
-import { Side } from "../engine/types";
+import { Side, type PriceTick, type Sats } from "../engine/types";
 import { TICK_SPLIT } from "../worker/protocol";
 
 /**
@@ -10,8 +10,8 @@ import { TICK_SPLIT } from "../worker/protocol";
 export interface LayoutParams {
   viewW: number;
   viewH: number;
-  centerTick: number;
-  pxPerTick: number;
+  centerTick: PriceTick;
+  pxPerTick: PriceTick;
   pxPerSat: number;
   seamX: number;
   layout: 0 | 1; // 0 seam, 1 spine
@@ -39,7 +39,7 @@ export interface LayoutParams {
  * into `LayoutParams.centerTick`, so the shader and the inspector's
  * hit-testing both work from the same snapped standpoint.
  */
-export function snapCenterToDeviceGrid(centerTick: number, pxPerTick: number, dpr: number): number {
+export function snapCenterToDeviceGrid(centerTick: PriceTick, pxPerTick: PriceTick, dpr: number): number {
   const devicePerTick = pxPerTick * dpr;
   if (!(devicePerTick > 0) || !Number.isFinite(devicePerTick)) return centerTick;
   return Math.round(centerTick * devicePerTick) / devicePerTick;
@@ -66,10 +66,10 @@ export function snapCenterToDeviceGrid(centerTick: number, pxPerTick: number, dp
  * rearranged, so hit-testing (which stays float64) agrees.
  */
 export function splitCenterForGpu(
-  centerTick: number,
-  pxPerTick: number,
+  centerTick: PriceTick,
+  pxPerTick: PriceTick,
   centerYPx: number,
-): { tick: number; hi: number; lo: number; yPx: number } {
+): { tick: PriceTick; hi: number; lo: number; yPx: number } {
   const tick = Math.round(centerTick);
   const hi = Math.floor(tick / TICK_SPLIT);
   return { tick, hi, lo: tick - hi * TICK_SPLIT, yPx: centerYPx + (centerTick - tick) * pxPerTick };
@@ -90,7 +90,7 @@ export const BAND_PX = [
 
 /** Half a drawn row's height in CSS px, as cells.ts sizes it before snapping
  * to the device grid. */
-export function rowHalfPx(pxPerTick: number): number {
+export function rowHalfPx(pxPerTick: PriceTick): number {
   const rowH = pxPerTick >= 3 ? Math.max(pxPerTick - 1, 2.6) : Math.max(pxPerTick * 0.86, 2);
   return rowH / 2;
 }
@@ -98,7 +98,7 @@ export function rowHalfPx(pxPerTick: number): number {
 /** The top and bottom edge, in CSS px, of the row cells.ts draws centred at
  * `y`: the height rounded to whole device pixels, then both edges snapped to
  * the device grid, never zero tall. */
-export function drawnRowSpan(y: number, pxPerTick: number, dpr: number): { top: number; bottom: number } {
+export function drawnRowSpan(y: number, pxPerTick: PriceTick, dpr: number): { top: number; bottom: number } {
   const rowH = Math.max(Math.floor(rowHalfPx(pxPerTick) * 2 * dpr + 0.5), 1) / dpr;
   const top = Math.floor((y - rowH * 0.5) * dpr + 0.5) / dpr;
   let bottom = Math.floor((y + rowH * 0.5) * dpr + 0.5) / dpr;
@@ -106,7 +106,7 @@ export function drawnRowSpan(y: number, pxPerTick: number, dpr: number): { top: 
   return { top, bottom };
 }
 
-export function tickToY(tick: number, p: LayoutParams): number {
+export function tickToY(tick: PriceTick, p: LayoutParams): number {
   return (p.centerTick - tick) * p.pxPerTick + p.viewH * (p.centerYFrac ?? 0.5);
 }
 
@@ -134,16 +134,16 @@ export interface HitProbe {
   reachTicks: number;
   tickMin: number;
   tickMax: number;
-  cumSats: number;
-  satsSlop: number;
+  cumSats: Sats;
+  satsSlop: Sats;
 }
 
 export function hitTest(
   x: number,
   y: number,
   p: LayoutParams,
-  bestBid: number,
-  bestAsk: number,
+  bestBid: PriceTick,
+  bestAsk: PriceTick,
   slopPx: number = HIT_SLOP_PX.mouse,
 ): HitProbe | null {
   const bandTop = p.viewH - BAND_PX[p.layout].bottom;

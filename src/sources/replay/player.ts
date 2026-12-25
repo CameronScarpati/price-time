@@ -1,3 +1,4 @@
+import type { Micro } from "../../engine/types";
 import type { FlowSource, SourceEvent, SourceSink } from "../source";
 import { predatesSnapshot, snapshotCoversStream } from "../bitstamp/coverage";
 import { isOrderMessage, isTradeMessage } from "../bitstamp/messages";
@@ -38,7 +39,7 @@ export function ordersLostBeforeStream(records: readonly CaptureRecord[]): Set<n
   const lost = new Set<number>();
   let snapshot: RawSnapshot | null = null;
   let closing: RawSnapshot | null = null;
-  let firstMicro: number | null = null;
+  let firstMicro: Micro | null = null;
   const named = new Set<number>();
   for (const record of records) {
     if (record.type === "snapshot") snapshot ??= record.data;

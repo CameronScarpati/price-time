@@ -65,7 +65,7 @@ interface MakerState {
   bidId: OrderId | null;
   askId: OrderId | null;
   /** Signed position, sats. Positive = long = lean quotes down to shed it. */
-  inventorySats: number;
+  inventorySats: Sats;
 }
 
 interface PendingCancel {
@@ -101,7 +101,7 @@ export class SyntheticMarket implements FlowSource {
   private lastExcitationMicro = 0;
 
   /** Fair value the makers chase, in fractional ticks. */
-  private fairTick: number;
+  private fairTick: PriceTick;
   private momentum = 0;
 
   private nextOrderId: OrderId = 1;

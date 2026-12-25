@@ -1,4 +1,4 @@
-import { Side } from "../engine/types";
+import { Side, type Milliseconds } from "../engine/types";
 import { formatDecimal } from "../sources/bitstamp/decimal";
 import { HIT_SLOP_PX, hitTest } from "../render/layout";
 import type { Renderer } from "../render/renderer";
@@ -40,7 +40,7 @@ export const CHROME_FADE_MS = 200;
 export interface ChromeFade {
   from: number;
   to: number;
-  atMs: number;
+  atMs: Milliseconds;
 }
 
 /** Alpha of a chrome fade at `nowMs`: a straight line at one full fade per
@@ -51,7 +51,7 @@ export interface ChromeFade {
  * replaced stepped 12% of the remaining distance per call: it never arrived,
  * and it ran twice as fast once the renderer asked twice a frame.) A
  * `fullMs` of 0 cuts: the reduced-motion fade. */
-export function chromeFadeAlpha(fade: ChromeFade, nowMs: number, fullMs: number): number {
+export function chromeFadeAlpha(fade: ChromeFade, nowMs: Milliseconds, fullMs: Milliseconds): number {
   const travelled = fullMs > 0 ? Math.max(nowMs - fade.atMs, 0) / fullMs : Infinity;
   return fade.to >= fade.from
     ? Math.min(fade.from + travelled, fade.to)
@@ -209,7 +209,7 @@ export class Ui {
   }
 
   /** The chrome's visibility window: engagement keeps it open for 4s. */
-  private engaged(nowMs: number): boolean {
+  private engaged(nowMs: Milliseconds): boolean {
     return nowMs < this.chromeVisibleUntil;
   }
 

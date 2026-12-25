@@ -1,4 +1,4 @@
-import type { PriceTick, Sats, Side } from "../engine/types";
+import type { PriceTick, Sats, Side, Milliseconds, Seconds } from "../engine/types";
 import type { SourceKind } from "../sources/source";
 
 /**
@@ -82,13 +82,13 @@ export interface TapeRow {
   tick: PriceTick;
   sats: Sats;
   aggressor: Side;
-  atMs: number;
+  atMs: Milliseconds;
 }
 
 export interface ClockInfo {
   /** live = riding the feed's edge; behind = catching up after pause. */
   state: "live" | "paused" | "behind";
-  behindMs: number;
+  behindMs: Milliseconds;
   speed: number;
 }
 
@@ -105,7 +105,7 @@ export interface FrameMeta {
    * only place age is turned into brightness. Whoever reads it must take it
    * with the frame it arrived on: the epoch can be re-based, and when it is,
    * every instance is re-packed in that same frame. */
-  nowSec: number;
+  nowSec: Seconds;
   /** The last trades, newest last: the only discrete events that cross.
    * Nothing on the main thread marks a trade or a cancel (the book changing
    * is the mark), so there is no per-frame event list to carry. */
@@ -123,7 +123,7 @@ export interface FrameMeta {
     /** Median size of the orders in the book's top levels — the renderer's
      * length-scale anchor. A global statistic won't do: whale quotes and
      * far-tail dust drag it across decades. */
-    coreMedianSats: number;
+    coreMedianSats: Sats;
   };
   /** Set on the frame where authority changed; triggers the cross-fade. */
   transition: { from: SourceKind; to: SourceKind } | null;
@@ -140,7 +140,7 @@ export interface InspectionResult {
   aheadSats: Sats;
   queuePosition: number;
   queueLength: number;
-  ageSec: number;
+  ageSec: Seconds;
   liquidation: boolean;
 }
 
