@@ -22,7 +22,7 @@ import { Prng } from "./prng";
  * identical event stream. The cut points are part of the contract because
  * fair-value drift draws from the PRNG once per generate() call, so runs
  * that slice time differently diverge; the worker's pump and the tests both
- * fix their cadence. Pinned in test/sources/market-cadence.test.ts.
+ * cut it into fixed steps. Pinned in test/sources/market-cadence.test.ts.
  *
  * The agent model is deliberately modest, but each behavior earns its place
  * by producing a real phenomenon: makers re-quoting (spread breathing and the
@@ -99,6 +99,8 @@ export class SyntheticMarket implements FlowSource {
   /** Taker self-excitation multiplier; decays toward 1, bumps on trades. */
   private excitation = 1;
   private lastExcitationMicro = 0;
+  /** The excitation the next taker's arrival was drawn at. */
+  private takerDrawnAt = 1;
 
   /** Fair value the makers chase, in fractional ticks. */
   private fairTick: PriceTick;
@@ -117,12 +119,10 @@ export class SyntheticMarket implements FlowSource {
     /** Book to continue from (live handoff); empty means assemble from nothing. */
     seedBook?: SeedOrder[];
     startTick?: PriceTick;
-    startMicro?: Micro;
   }) {
     this.prng = new Prng(opts.seed);
     this.cal = opts.calibration ?? QUIET_BTCUSD;
     this.seedBook = opts.seedBook ?? [];
-    this.nowMicro = opts.startMicro ?? 0;
     this.fairTick = opts.startTick ?? this.midOfSeed() ?? 6_500_000;
     for (let i = 0; i < MAKER_COUNT; i++) {
       this.makers.push({ bidId: null, askId: null, inventorySats: 0 });
@@ -222,7 +222,10 @@ export class SyntheticMarket implements FlowSource {
         this.noiseWake(sink);
         this.nextNoiseMicro = next + this.prng.exponential(this.cal.noisePerSec) * 1e6;
       } else {
-        this.takerWake(sink);
+        // The rate fell while the arrival was pending, so it is kept with the
+        // chance the present rate has of the one it was drawn at.
+        if (this.prng.chance(this.excitation / this.takerDrawnAt)) this.takerWake(sink);
+        this.takerDrawnAt = this.excitation;
         this.nextTakerMicro = next + this.prng.exponential(this.cal.takersPerSec * this.excitation) * 1e6;
       }
     }

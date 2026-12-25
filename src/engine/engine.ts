@@ -307,6 +307,10 @@ export class Engine {
     }
     const existing = this.store.slotOf(cmd.id);
     if (existing !== NIL) {
+      // The announcement carries the order's own arrival time, where a
+      // snapshot stamped it with the snapshot's. The reports of its matching
+      // step are told apart from its makers' by that time.
+      this.store.micro[existing] = cmd.micro;
       this.reconcileKnown(existing, cmd.side, cmd.tick, cmd.sats, events);
       this.countAnomaly("rest-existing-order", cmd.id, events);
       return;
@@ -400,6 +404,9 @@ export class Engine {
       return;
     }
     if (cmd.tradedSats > 0 && delta <= 0 && !taker) {
+      // A fill in the snapshot's own millisecond that the snapshot already
+      // holds: the order is stamped no earlier than the message.
+      if (Math.floor(this.store.micro[slot] / 1000) >= Math.floor(cmd.micro / 1000)) return;
       this.countAnomaly("traded-mismatch", cmd.id, events);
     }
     if (cmd.sats === current) return;
@@ -527,7 +534,7 @@ export class Engine {
     side: Side,
     tick: PriceTick,
     sats: Sats,
-    micro: number,
+    micro: Micro,
     flags: number,
     events: EngineEvent[],
   ): void {

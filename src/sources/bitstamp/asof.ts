@@ -55,6 +55,12 @@ export class TopOfBookHistory {
     if (drop > 0) this.entries.splice(0, drop);
   }
 
+  /** Whether a message stamped at or after `micro` has been recorded. */
+  reaches(micro: Micro): boolean {
+    const last = this.entries[this.entries.length - 1];
+    return last !== undefined && last.micro >= micro;
+  }
+
   /**
    * The top of book at venue time `micro`. `undefined` when the record does
    * not reach back that far, which is no evidence about the book at all;

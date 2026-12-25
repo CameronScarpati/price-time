@@ -12,6 +12,8 @@ export function parseDecimal(str: string, decimals: number): number {
     // this pair. Loud failure beats a silently rounded book.
     throw new Error(`"${str}" has more than ${decimals} decimals`);
   }
+  // Padded, an exponent would grow by the zeros ("1e-8" to "1e-800000000").
+  if (/e/i.test(str)) throw new Error(`"${str}" does not parse to a safe integer`);
   frac = frac.padEnd(decimals, "0");
   const value = Number(whole + frac);
   if (!Number.isSafeInteger(value)) throw new Error(`"${str}" does not parse to a safe integer`);

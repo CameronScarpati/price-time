@@ -1,4 +1,4 @@
-import type { Micro } from "../../engine/types";
+import type { Micro, Milliseconds } from "../../engine/types";
 import type { FlowSource, SourceEvent, SourceSink } from "../source";
 import { predatesSnapshot, snapshotCoversStream } from "../bitstamp/coverage";
 import { isOrderMessage, isTradeMessage } from "../bitstamp/messages";
@@ -71,8 +71,8 @@ export class ReplaySource implements FlowSource {
   private sink: SourceSink | null = null;
   private index = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
-  /** Capture-time ms already consumed up to `index`. */
-  private consumedMs = 0;
+  /** Capture time already consumed up to `index`. */
+  private consumedMs: Milliseconds = 0;
   private speed: number;
   /** Events recorded before the snapshot line. A capture interleaves them in
    * arrival order, but the seeding procedure is buffer → seed → drain: a
@@ -80,7 +80,8 @@ export class ReplaySource implements FlowSource {
    * the seed, or the deleted order survives as a phantom inside the spread
    * (caught by the golden test against a real capture). */
   private preSeedBuffer: SourceEvent[] = [];
-  private seeded = false;
+  /** The snapshot's own stamp once it is applied, null before that. */
+  private seedMicro: Micro | null = null;
   /** Snapshot orders the recording cannot account for; not seeded. */
   private lost: Set<number> = new Set();
 
@@ -95,7 +96,7 @@ export class ReplaySource implements FlowSource {
     this.index = 0;
     this.consumedMs = 0;
     this.preSeedBuffer = [];
-    this.seeded = false;
+    this.seedMicro = null;
     this.lost = ordersLostBeforeStream(this.records);
     sink({ type: "status", status: { phase: "seeding" } });
     this.pump();
@@ -148,16 +149,16 @@ export class ReplaySource implements FlowSource {
       this.index++;
       const event = this.toEvent(record);
       if (event !== null) {
-        if (!this.seeded && record.type === "msg") {
+        if (record.type === "msg" && this.seedMicro === null) {
           this.preSeedBuffer.push(event);
-        } else {
+        } else if (record.type !== "msg" || !predatesSnapshot(event, this.seedMicro!)) {
           sink(event);
         }
       }
       if (record.type === "snapshot") {
-        this.seeded = true;
         // Same drain discipline as the live source.
         const snapMicro = Number(record.data.microtimestamp);
+        this.seedMicro = snapMicro;
         for (const buffered of this.preSeedBuffer) {
           if (!predatesSnapshot(buffered, snapMicro)) sink(buffered);
         }

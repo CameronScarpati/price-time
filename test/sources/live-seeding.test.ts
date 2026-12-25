@@ -87,33 +87,127 @@ describe("live seeding: the snapshot must be covered by the buffered stream", ()
     vi.unstubAllGlobals();
   });
 
-  // Expected to fail: the amount is parsed outside the try that guards the
-  // fetch, so the error escapes as an unhandled rejection, no retry is
-  // scheduled, and the source stays in seeding.
-  it.fails("fetches again when a snapshot holds an amount that does not parse", async () => {
+  /** A source seeded from a good snapshot, flowing. */
+  async function flowing() {
+    queue.push(snapshot(FIRST_MESSAGE_MICRO + 250_000, [78]));
+    const events: SourceEvent[] = [];
+    const source = new BitstampLiveSource({ instrument: BTCUSD });
+    source.start((e) => events.push(e));
+    const ws = FakeSocket.last!;
+    ws.onopen!();
+    ws.onmessage!({ data: orderMessage("order_created", 500, FIRST_MESSAGE_MICRO, 1) });
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(events.at(-1)).toEqual({ type: "status", status: { phase: "flowing" } });
+    return { source, ws, events, seeds: () => events.filter(isSeed).length };
+  }
+
+  const isSeed = (e: SourceEvent) => e.type === "command" && e.cmd.kind === "seed";
+
+  it("fetches again when a snapshot holds an amount that does not parse", async () => {
     const bad = snapshot(FIRST_MESSAGE_MICRO + 250_000, [78]);
     bad.asks[0][1] = "0.500000001";
     queue.push(bad, snapshot(FIRST_MESSAGE_MICRO + 250_000, [78]));
-
-    // The test runner would report the escaped rejection as its own error.
-    const listeners = process.rawListeners("unhandledRejection");
-    process.removeAllListeners("unhandledRejection");
-    process.on("unhandledRejection", () => {});
-    try {
-      const source = new BitstampLiveSource({ instrument: BTCUSD });
-      source.start(() => {});
-      const ws = FakeSocket.last!;
-      ws.onopen!();
-      ws.onmessage!({ data: orderMessage("order_created", 500, FIRST_MESSAGE_MICRO, 1) });
-      await vi.advanceTimersByTimeAsync(10_000);
-      vi.useRealTimers();
-      await new Promise((resolve) => setImmediate(resolve));
-      source.stop();
-    } finally {
-      process.removeAllListeners("unhandledRejection");
-      for (const l of listeners) process.on("unhandledRejection", l as NodeJS.UnhandledRejectionListener);
-    }
+    const source = new BitstampLiveSource({ instrument: BTCUSD });
+    source.start(() => {});
+    const ws = FakeSocket.last!;
+    ws.onopen!();
+    ws.onmessage!({ data: orderMessage("order_created", 500, FIRST_MESSAGE_MICRO, 1) });
+    await vi.advanceTimersByTimeAsync(10_000);
+    source.stop();
     expect(fetched).toBe(2);
+  });
+
+  it("asks for a snapshot that stays malformed no faster than for one that fails", async () => {
+    const bad = snapshot(FIRST_MESSAGE_MICRO + 250_000, [78]);
+    bad.microtimestamp = "soon";
+    queue.push(bad);
+    const source = new BitstampLiveSource({ instrument: BTCUSD });
+    source.start(() => {});
+    const ws = FakeSocket.last!;
+    ws.onopen!();
+    ws.onmessage!({ data: orderMessage("order_created", 500, FIRST_MESSAGE_MICRO, 1) });
+    await vi.advanceTimersByTimeAsync(59_000);
+    source.stop();
+    expect(fetched).toBe(30);
+  });
+
+  it("a broken chain discards the book and seeds again, once", async () => {
+    const { source, ws, events, seeds } = await flowing();
+    ws.onmessage!({ data: orderMessage("order_created", 501, FIRST_MESSAGE_MICRO + 300_000, 2) });
+    expect(source.stats.gaps).toBe(0);
+    // Message 3 never arrives.
+    const before = events.length;
+    ws.onmessage!({ data: orderMessage("order_created", 503, FIRST_MESSAGE_MICRO + 310_000, 4) });
+    expect(events.slice(before)).toEqual([
+      { type: "status", status: { phase: "reseeding", reason: "gap" } },
+      { type: "status", status: { phase: "seeding" } },
+    ]);
+    ws.onmessage!({ data: orderMessage("order_created", 504, FIRST_MESSAGE_MICRO + 320_000, 5) });
+    queue = [snapshot(FIRST_MESSAGE_MICRO + 400_000, [78])];
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect({ gaps: source.stats.gaps, reseeds: source.stats.reseeds, seeds: seeds() }).toEqual({
+      gaps: 1,
+      reseeds: 1,
+      seeds: 2,
+    });
+    source.stop();
+  });
+
+  it("an order message that does not parse is a gap", async () => {
+    const { source, ws, seeds } = await flowing();
+    const message = orderMessage("order_created", 501, FIRST_MESSAGE_MICRO + 300_000, 2);
+    ws.onmessage!({ data: message.replaceAll("0.10000000", "0.100000001") });
+    expect(source.stats.gaps).toBe(1);
+    ws.onmessage!({ data: orderMessage("order_created", 502, FIRST_MESSAGE_MICRO + 320_000, 3) });
+    queue = [snapshot(FIRST_MESSAGE_MICRO + 400_000, [78])];
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect({ gaps: source.stats.gaps, seeds: seeds() }).toEqual({ gaps: 1, seeds: 2 });
+    source.stop();
+  });
+
+  it("a stream of messages that do not parse does not ask for a book each time", async () => {
+    const { source, ws } = await flowing();
+    const before = fetched;
+    for (let i = 0; i < 200; i++) {
+      const message = orderMessage(
+        "order_created",
+        501 + i,
+        FIRST_MESSAGE_MICRO + 300_000 + i * 1_000,
+        2 + i,
+      );
+      ws.onmessage!({ data: message.replaceAll("0.10000000", "0.100000001") });
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    expect(fetched - before).toBeLessThanOrEqual(11);
+    source.stop();
+  });
+
+  it("asks for nothing while no socket is open, whatever calls for a reseed", async () => {
+    const { source, ws } = await flowing();
+    ws.onclose!();
+    const before = fetched;
+    const reseeds = source.stats.reseeds;
+    source.reseed("divergence");
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect({ asked: fetched - before, reseeds: source.stats.reseeds - reseeds }).toEqual({
+      asked: 0,
+      reseeds: 0,
+    });
+    source.stop();
+  });
+
+  it("a reseed replaces the retry that was waiting", async () => {
+    const source = new BitstampLiveSource({ instrument: BTCUSD });
+    // Nothing is buffered, so every answer is refused and asked for again.
+    queue.push(snapshot(FIRST_MESSAGE_MICRO, [78]));
+    source.start(() => {});
+    FakeSocket.last!.onopen!();
+    await vi.advanceTimersByTimeAsync(3_000);
+    const alone = fetched;
+    for (let i = 0; i < 5; i++) source.reseed("gap");
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(fetched - alone).toBeLessThanOrEqual(alone);
+    source.stop();
   });
 
   it("refetches a snapshot that is older than the first buffered order message", async () => {

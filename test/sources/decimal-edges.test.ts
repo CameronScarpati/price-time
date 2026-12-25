@@ -27,10 +27,7 @@ describe("parseDecimal edges", () => {
     expect(parseDecimal("-0.05", 2)).toBe(-5);
   });
 
-  it("is guarded by safe-integer range, not by format strictness", () => {
-    // Number() accepts exponent notation, so "1e2" with two decimals pads to
-    // "1e200" and trips the safe-integer guard rather than a format error.
-    expect(() => parseDecimal("1e2", 2)).toThrow(/safe integer/);
+  it("reads the loose forms Number() reads", () => {
     // An empty string pads to all zeros and parses to 0. Documented quirk:
     // the feed's *_str fields are never empty, and a stricter parser here
     // would be dead code guarding against a message shape that cannot occur.
@@ -39,11 +36,10 @@ describe("parseDecimal edges", () => {
     expect(parseDecimal("65037.", 2)).toBe(6_503_700);
   });
 
-  // Expected to fail: the padding lands after the exponent ("1e-8" becomes
-  // "1e-800000000"), which Number() reads as 0, so a size turns to nothing
-  // without a word.
-  it.fails("rejects exponent notation instead of reading it as zero", () => {
-    expect(() => parseDecimal("1e-8", 8)).toThrow();
+  it("rejects exponent notation instead of reading it as zero", () => {
+    expect(() => parseDecimal("1e-8", 8)).toThrow(/safe integer/);
+    expect(() => parseDecimal("1E-8", 8)).toThrow(/safe integer/);
+    expect(() => parseDecimal("1e2", 2)).toThrow(/safe integer/);
   });
 });
 

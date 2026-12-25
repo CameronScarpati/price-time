@@ -1,4 +1,4 @@
-import type { Milliseconds } from "../../engine/types";
+import type { Milliseconds, Seconds } from "../../engine/types";
 import type { RawMessage, RawSnapshot } from "../bitstamp/messages";
 
 /**
@@ -7,10 +7,10 @@ import type { RawMessage, RawSnapshot } from "../bitstamp/messages";
  * milliseconds since capture start — replay pacing preserves real gaps.
  */
 export type CaptureRecord =
-  | { type: "meta"; pair: string; startedAtMs: Milliseconds; plannedSeconds: number }
-  | { type: "snapshot"; at: number; data: RawSnapshot }
-  | { type: "msg"; at: number; data: RawMessage }
-  | { type: "closing_snapshot"; at: number; data: RawSnapshot };
+  | { type: "meta"; pair: string; startedAtMs: Milliseconds; plannedSeconds: Seconds }
+  | { type: "snapshot"; at: Milliseconds; data: RawSnapshot }
+  | { type: "msg"; at: Milliseconds; data: RawMessage }
+  | { type: "closing_snapshot"; at: Milliseconds; data: RawSnapshot };
 
 export function parseCapture(jsonl: string): CaptureRecord[] {
   const records: CaptureRecord[] = [];

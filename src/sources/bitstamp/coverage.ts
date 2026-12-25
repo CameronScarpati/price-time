@@ -23,7 +23,7 @@ export function snapshotCoversStream(snapMicro: Micro, firstStreamMicro: Micro |
 
 /** Venue time of the first order message in a buffered run, or null when it
  * holds none. Trade prints carry no state and prove nothing about coverage. */
-export function firstOrderMicro(buffered: readonly SourceEvent[]): number | null {
+export function firstOrderMicro(buffered: readonly SourceEvent[]): Micro | null {
   for (const event of buffered) {
     if (event.type === "command" && event.cmd.kind !== "seed" && "micro" in event.cmd) {
       return event.cmd.micro;

@@ -140,9 +140,23 @@ describe("the divergence guard compares at the reference's own moment", () => {
     references.push(reference(T0 + 30 * SEC, "63935.00"));
     await vi.advanceTimersByTimeAsync(30_000);
     references.push(reference(T0 + 60 * SEC, "63935.00"));
-    await vi.advanceTimersByTimeAsync(2_000);
+    await vi.advanceTimersByTimeAsync(6_000);
 
     expect(source.stats.divergenceReseeds).toBe(1);
+  });
+
+  it("a late stream is waited for before it is judged", async () => {
+    // The ask improves at each check, and the message that says so arrives a
+    // second and a half after the reference that already shows it.
+    for (const [i, ask] of ["63940.00", "63930.00"].entries()) {
+      references.push(reference(T0 + (30 * i + 30) * SEC, ask));
+      await vi.advanceTimersByTimeAsync(i === 0 ? 30_000 : 28_500);
+      await vi.advanceTimersByTimeAsync(1_500);
+      ws.onmessage!({ data: created(600 + i, T0 + (30 * i + 30) * SEC, ask) });
+    }
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(references).toHaveLength(0);
+    expect(source.stats.divergenceReseeds).toBe(0);
   });
 
   it("a reference from before the seed is no evidence, in either direction", async () => {

@@ -20,6 +20,8 @@ import { packFrame } from "./packer";
 import { Header, type ClockInfo, type FrameMeta, type InspectionResult, type TapeRow } from "./protocol";
 
 const TAPE_LENGTH = 24;
+/** One step of the simulation's engine time, and the pump's interval. */
+const SYNTH_STEP_MS = 33;
 const CATCH_UP_SPEED = 8;
 /** How long live may stay non-flowing before the synthetic understudy steps in. */
 const LIVE_GRACE_MS = 2_500;
@@ -89,6 +91,8 @@ export class Pipeline {
 
   /** Synthetic engine-time cursor (µs) and its wall anchor. */
   private synthCursorMicro = 0;
+  /** Elapsed time not yet handed to the simulation, less than one step. */
+  private synthOwedMs: Milliseconds = 0;
   private lastPumpMs = 0;
 
   private liveDownSinceMs: Milliseconds | null = null;
@@ -122,7 +126,7 @@ export class Pipeline {
     this.wsUrl = wsUrl;
     this.restBase = restBase;
     this.lastPumpMs = Date.now();
-    this.pumpTimer = setInterval(() => this.pump(), 33);
+    this.pumpTimer = setInterval(() => this.pump(), SYNTH_STEP_MS);
 
     if (configMode === "replay" && replayUrl !== undefined) {
       void this.startReplay(replayUrl);
@@ -210,13 +214,12 @@ export class Pipeline {
     this.enterMode("synthetic");
     this.syntheticSeededFromLive = seedBook.length > 0;
     this.replaceEngine("internal");
-    const startMicro = Date.now() * 1000;
-    this.synthCursorMicro = startMicro;
+    this.synthCursorMicro = 0;
+    this.synthOwedMs = 0;
     this.synthetic = new SyntheticMarket({
       seed: this.seed,
       calibration,
       seedBook: sanitizeSeed(seedBook),
-      startMicro,
     });
     this.synthetic.start((event) => this.onSourceEvent("synthetic", event));
     this.degraded = false;
@@ -378,8 +381,13 @@ export class Pipeline {
     }
 
     if (this.mode === "synthetic" && !this.paused && this.synthetic !== null) {
-      this.synthCursorMicro += dtMs * 1000;
-      this.synthetic.generate(this.synthCursorMicro);
+      // Fixed steps of engine time: where the cuts fall is part of what a
+      // seed determines, and timers never fire evenly.
+      this.synthOwedMs += dtMs;
+      for (; this.synthOwedMs >= SYNTH_STEP_MS; this.synthOwedMs -= SYNTH_STEP_MS) {
+        this.synthCursorMicro += SYNTH_STEP_MS * 1000;
+        this.synthetic.generate(this.synthCursorMicro);
+      }
     }
 
     // Catch-up: drain the pause buffer at a labeled multiple of real time.

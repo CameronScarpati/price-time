@@ -1,4 +1,4 @@
-import type { Milliseconds, PriceTick, Micro } from "../../engine/types";
+import type { Command, Milliseconds, PriceTick, Micro, SeedOrder } from "../../engine/types";
 import type { FlowSource, SourceEvent, SourceSink } from "../source";
 import { isOrderMessage, isTradeMessage } from "./messages";
 import type { RawMessage, RawOrderMessage, RawSnapshot } from "./messages";
@@ -26,6 +26,11 @@ const BUFFER_CAP = 100_000;
 const SNAPSHOT_RETRY_MS = 2_000;
 /** Wait before asking again for a snapshot the buffer does not cover yet. */
 const SNAPSHOT_COVER_RETRY_MS = 300;
+/** The stream can run behind the REST book. How long the guard waits for it
+ * to reach the reference's moment, and how often it looks. A stream that
+ * says nothing for that long has nothing left to say about the moment. */
+const REFERENCE_WAIT_MS = 5_000;
+const REFERENCE_LOOK_MS = 250;
 const RECONNECT_BACKOFF_BASE_MS = 1_000;
 const RECONNECT_BACKOFF_MAX_MS = 30_000;
 
@@ -60,6 +65,9 @@ export class BitstampLiveSource implements FlowSource {
   /** Bumped on every reseed/reconnect; async completions from older attempts check it and abort. */
   private generation = 0;
   private buffer: SourceEvent[] = [];
+  /** The stamp of the snapshot the book was seeded from. */
+  private seedMicro: Micro = 0;
+  private lastSnapshotAskMs: Milliseconds = -Infinity;
   private lastEventId: string | null = null;
   private reconnectAttempts = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -110,10 +118,14 @@ export class BitstampLiveSource implements FlowSource {
 
   /** Public so the pipeline can force a rebuild (e.g. after resuming a hidden tab). */
   reseed(reason: "gap" | "divergence" | "reconnect"): void {
-    if (this.phase === "idle") return;
+    // Without a socket there is nothing to seed from; connecting seeds.
+    if (this.phase === "idle" || this.phase === "connecting") return;
     this.stats.reseeds++;
     this.emit({ type: "status", status: { phase: "reseeding", reason } });
-    this.beginSeeding();
+    // However often the stream breaks, the venue is asked for a whole book
+    // no more often than after a failed fetch.
+    const sinceMs = Date.now() - this.lastSnapshotAskMs;
+    this.beginSeeding(Math.max(SNAPSHOT_RETRY_MS - sinceMs, 0));
   }
 
   private emit(event: SourceEvent): void {
@@ -199,24 +211,35 @@ export class BitstampLiveSource implements FlowSource {
   // Seeding: buffer → snapshot → idempotent drain.
   // -------------------------------------------------------------------------
 
-  private beginSeeding(): void {
+  private beginSeeding(waitMs: Milliseconds = 0): void {
     const generation = ++this.generation;
+    if (this.snapshotTimer !== null) clearTimeout(this.snapshotTimer);
+    this.snapshotTimer = null;
     this.phase = "seeding";
     this.buffer = [];
     this.divergenceStrikes = 0;
     this.topHistory.clear();
     this.emit({ type: "status", status: { phase: "seeding" } });
-    void this.fetchSnapshotAndDrain(generation);
+    if (waitMs === 0) void this.fetchSnapshotAndDrain(generation);
+    else this.snapshotTimer = setTimeout(() => void this.fetchSnapshotAndDrain(generation), waitMs);
   }
 
   private async fetchSnapshotAndDrain(generation: number): Promise<void> {
-    let snapshot: RawSnapshot;
+    if (generation !== this.generation) return;
+    this.lastSnapshotAskMs = Date.now();
+    let snapMicro: Micro;
+    let orders: SeedOrder[];
     try {
       const res = await fetch(`${this.restBase}/order_book/${this.instrument.pair}/?group=2`, {
         cache: "no-store",
       });
       if (!res.ok) throw new Error(`snapshot HTTP ${res.status}`);
-      snapshot = (await res.json()) as RawSnapshot;
+      const snapshot = (await res.json()) as RawSnapshot;
+      // A book that does not parse is no book: asked for again, like one
+      // that did not arrive.
+      snapMicro = Number(snapshot.microtimestamp);
+      if (!Number.isFinite(snapMicro)) throw new Error("snapshot carries no timestamp");
+      orders = normalizeSnapshot(snapshot, this.instrument);
     } catch {
       if (generation !== this.generation) return;
       this.snapshotTimer = setTimeout(() => void this.fetchSnapshotAndDrain(generation), SNAPSHOT_RETRY_MS);
@@ -228,7 +251,6 @@ export class BitstampLiveSource implements FlowSource {
     // Whatever was cancelled in between is in that snapshot and in no message
     // we hold, so seeding from it would plant orders nothing can remove. The
     // buffer keeps filling while a fresher snapshot is fetched.
-    const snapMicro = Number(snapshot.microtimestamp);
     if (!snapshotCoversStream(snapMicro, firstOrderMicro(this.buffer))) {
       this.stats.staleSnapshots++;
       this.snapshotTimer = setTimeout(
@@ -238,10 +260,8 @@ export class BitstampLiveSource implements FlowSource {
       return;
     }
 
-    this.emit({
-      type: "command",
-      cmd: { kind: "seed", orders: normalizeSnapshot(snapshot, this.instrument) },
-    });
+    this.seedMicro = snapMicro;
+    this.emit({ type: "command", cmd: { kind: "seed", orders } });
     this.recordTop(snapMicro);
     // Drain the buffer on top of the seed, without what the snapshot has
     // already superseded.
@@ -276,7 +296,15 @@ export class BitstampLiveSource implements FlowSource {
         (this.stats.subtypes.get(msg.data.order_subtype) ?? 0) + 1,
       );
       if (this.checkChain(msg)) return; // gap → reseeding already begun
-      this.route({ type: "command", cmd: normalizeOrderMessage(msg, this.instrument) });
+      let cmd: Command;
+      try {
+        cmd = normalizeOrderMessage(msg, this.instrument);
+      } catch {
+        // The chain has moved past a change this book cannot take: a gap.
+        this.breakChain();
+        return;
+      }
+      this.route({ type: "command", cmd });
       return;
     }
     if (isTradeMessage(msg)) {
@@ -297,9 +325,13 @@ export class BitstampLiveSource implements FlowSource {
     const linked = this.lastEventId === null || msg.pre_event_id === this.lastEventId;
     this.lastEventId = msg.event_id;
     if (linked) return false;
+    this.breakChain();
+    return true;
+  }
+
+  private breakChain(): void {
     this.stats.gaps++;
     this.reseed("gap");
-    return true;
   }
 
   private route(event: SourceEvent): void {
@@ -308,7 +340,9 @@ export class BitstampLiveSource implements FlowSource {
       if (this.buffer.length > BUFFER_CAP) this.buffer.splice(0, BUFFER_CAP / 2);
       return;
     }
-    if (this.phase === "flowing") this.emit(event);
+    // The socket can run later than the REST answer, so a message the
+    // snapshot already holds can still arrive after the seed.
+    if (this.phase === "flowing" && !predatesSnapshot(event, this.seedMicro)) this.emit(event);
   }
 
   // -------------------------------------------------------------------------
@@ -345,10 +379,16 @@ export class BitstampLiveSource implements FlowSource {
     } catch {
       return; // A failed reference fetch is not evidence of divergence.
     }
+    // The reference is the venue's book at its own timestamp. On a late
+    // socket the stream has not reached that moment yet.
+    for (let waited = 0; waited < REFERENCE_WAIT_MS; waited += REFERENCE_LOOK_MS) {
+      if (generation !== this.generation) return;
+      if (!Number.isFinite(referenceMicro) || this.topHistory.reaches(referenceMicro)) break;
+      await new Promise((resolve) => setTimeout(resolve, REFERENCE_LOOK_MS));
+    }
     if (generation !== this.generation || this.phase !== "flowing") return;
 
-    // The reference is the venue's book at its own timestamp, which trails
-    // the stream. Compare it with the local book of that moment. A reference
+    // Compare it with the local book of that moment. A reference
     // older than anything held says nothing about this book. One that
     // carries no timestamp can only be compared with the book as it is.
     const local = Number.isFinite(referenceMicro)
