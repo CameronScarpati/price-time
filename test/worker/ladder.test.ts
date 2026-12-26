@@ -145,6 +145,20 @@ describe("the texture handed to the understudy", () => {
     expect(Math.abs(calibration(rig).makerWakesPerSec - early)).toBeLessThan(0.6);
   });
 
+  it("does not count the time the tab was hidden", async () => {
+    const rig = openRig();
+    rig.pipeline.start("auto", 1);
+    await rig.run(30_000);
+    const watched = calibration(rig).makerWakesPerSec;
+    rig.pipeline.setHidden(true);
+    rig.venue.goDown();
+    await rig.run(120_000);
+    rig.pipeline.setHidden(false);
+    await rig.runUntil(() => rig.mode === "synthetic", 10_000);
+    const { synthetic } = rig.pipeline as unknown as { synthetic: { cal: SyntheticCalibration } };
+    expect(Math.abs(synthetic.cal.makerWakesPerSec - watched)).toBeLessThan(0.6);
+  });
+
   it("is the live market's own, not the quiet preset", async () => {
     const rig = openRig();
     rig.pipeline.start("auto", 1);

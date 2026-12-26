@@ -112,6 +112,8 @@ export class Pipeline {
   private volEma = VOL_PRIOR;
   /** When the current source last began to flow. */
   private flowingSinceMs: Milliseconds | null = null;
+  /** When it stopped flowing, null while it flows. */
+  private flowEndedMs: Milliseconds | null = null;
   private lastVolSampleMs = 0;
 
   private msgWindow: number[] = [];
@@ -189,6 +191,7 @@ export class Pipeline {
       this.volEma = VOL_PRIOR;
       this.lastMid = 0;
       this.flowingSinceMs = null;
+      this.flowEndedMs = null;
       this.detectors.sourceReplaced();
     }
     this.mode = to;
@@ -272,7 +275,12 @@ export class Pipeline {
 
   private onStatus(from: SourceKind, event: Extract<SourceEvent, { type: "status" }>): void {
     const phase = event.status.phase;
-    if (phase === "flowing") this.flowingSinceMs = Date.now();
+    if (phase === "flowing") {
+      this.flowingSinceMs = Date.now();
+      this.flowEndedMs = null;
+    } else {
+      this.flowEndedMs ??= Date.now();
+    }
     if (from === "live") {
       if (phase === "flowing") {
         this.liveDownSinceMs = null;
@@ -498,7 +506,7 @@ export class Pipeline {
     if (nowMs - this.lastVolSampleMs < 1000) return;
     // Keep the calibration windows bounded — these grow at message rate and
     // the piece is built for long looks.
-    const cutoff = this.shownMs(nowMs) - 60_000;
+    const cutoff = Math.min(this.shownMs(nowMs), this.flowEndedMs ?? Infinity) - 60_000;
     this.createTimes = this.createTimes.filter((t) => t > cutoff);
     this.tradeTimes = this.tradeTimes.filter((t) => t > cutoff);
     const bid = this.engine.bestBid();
@@ -517,7 +525,7 @@ export class Pipeline {
   private calibration(): SyntheticCalibration {
     // Counted over the time the source has flowed, a minute at most. What
     // came with the seed did not arrive in that time.
-    const endMs = this.liveDownSinceMs ?? Date.now();
+    const endMs = this.flowEndedMs ?? Date.now();
     const fromMs = Math.max(this.flowingSinceMs ?? endMs, endMs - 60_000);
     const seconds = Math.max((endMs - fromMs) / 1000, 1);
     const inWindow = (times: number[]) => times.filter((t) => t > fromMs).length / seconds;
@@ -708,6 +716,7 @@ export class Pipeline {
       if (this.mode === "live") {
         this.live?.stop();
         this.live = null;
+        this.flowEndedMs ??= Date.now();
         this.degraded = true;
       }
       this.stopProbing();
