@@ -14,12 +14,12 @@ order-by-order and run through a matching engine built for this piece.
 A piece by **Cameron Scarpati**: a view of the beauty living inside the order
 book.
 
-![Live mode: hovering the best offer reveals a real 0.17 BTC order at
-$84,349.99, fourth of five in its queue behind 0.00128135 BTC, two seconds
+![Live mode: hovering the best offer reveals a real 0.08 BTC order at
+$49,238.24, third of seven in its queue behind 0.065 BTC, three seconds
 old](docs/images/live-inspector.png)
-*Live mode. The inspector is reading a real order: 0.17 BTC offered at
-$84,349.99, fourth of five in its queue with 0.00128135 BTC ahead of it,
-waiting two seconds.*
+*Live mode. The inspector is reading a real order: 0.08 BTC offered at
+$49,238.24, third of seven in its queue with 0.065 BTC ahead of it,
+waiting three seconds.*
 
 ## The queue, made visible
 
