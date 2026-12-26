@@ -108,9 +108,9 @@ changes to say so *before* the first simulated pixel appears. There are three
 modes, always labeled: **live**, **replay** (a recorded real session, bundled,
 played only at `?mode=replay`), and **simulated**.
 
-![The phone composition: price on the long axis, spread at thumb height](docs/images/phone-spine.png)
-*The phone gets its own composition, price down the long axis, the spread gap
-at the center of the screen, not a shrunken desktop.*
+![The phone composition: price on the long axis, offers above the spread and bids below it](docs/images/phone-spine.png)
+*The phone gets its own composition, price down the long axis, not a shrunken
+desktop.*
 
 ## Running it
 

@@ -19,8 +19,8 @@ it alone.
 
     pnpm build
 
-Confirms strict TS across app code and prints bundle sizes against the 150KB
-gzip budget.
+Confirms strict TS across app code and prints bundle sizes; the 150KB gzip
+budget is measured as in "How to measure" below.
 
 ## 3. Watch it (always for engine/worker/render/ui changes)
 
@@ -108,7 +108,8 @@ heap; no new frame buffer in steady state.
    `npx vitest run test/perf/pack-bench.test.ts --reporter=default --disable-console-intercept`
    — packFrame on the real 8.7k-order fixture book (1.02ms at last record, the
    median of five runs on a cloud machine; >4ms fails the test). Without the two flags an agent sees only "1 passed".
-6. **Bundle**: `pnpm build` prints gzip sizes; budget is the sum of JS.
+6. **Bundle**: the budget is the sum of the JS, gzipped. `pnpm build` prints no
+   gzip size for the worker (`main-*.js`): `for f in dist/assets/*.js; do gzip -c $f | wc -c; done`.
 7. **Work not done**: `?hud=1` reports `packs/s` against the ~60 frames a
    second the renderer requests. An unchanged book costs nothing — no pack, no
    upload, and when presentation is also still, at most one draw a second
