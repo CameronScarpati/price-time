@@ -409,10 +409,11 @@ export class Pipeline {
       if (event.type === "command" && event.cmd.kind === "seed") {
         this.catchUpCursorMs = Math.max(this.catchUpCursorMs, atMs);
       }
-      while (this.pauseQueue.length > 0 && this.pauseQueue[0].atMs <= this.catchUpCursorMs) {
-        const due = this.pauseQueue.shift()!;
-        this.applyEvent(due.event, due.atMs);
-      }
+      // Taken off in one piece: a shift() per event moves the whole buffer
+      // each time, and after a long pause that is slower than the playback.
+      let due = 0;
+      while (due < this.pauseQueue.length && this.pauseQueue[due].atMs <= this.catchUpCursorMs) due++;
+      for (const held of this.pauseQueue.splice(0, due)) this.applyEvent(held.event, held.atMs);
     }
 
     // Watchdog: live has been away too long — the understudy steps in,
