@@ -7,10 +7,9 @@
 real financial market breathe: every rectangle is one actual resting order on
 Bitstamp's BTC/USD order book. Buyers in blue press up from below, sellers in
 amber press down from above, and between them a living gap, the spread, widens
-and knits back together dozens of times a minute. Nothing on screen is
-decoration. Every mark is caused by a real order arriving, waiting, cancelling,
-or filling, reconstructed order-by-order and run through a matching engine
-built for this piece.
+and knits back together. Nothing on screen is decoration. Every mark is caused
+by a real order arriving, waiting, cancelling, or filling, reconstructed
+order-by-order and run through a matching engine built for this piece.
 
 A piece by **Cameron Scarpati**: a view of the beauty living inside the order
 book.
@@ -28,7 +27,7 @@ Most market visualizations show you an aggregate: "400 shares at this price."
 That number is a sum that has already destroyed the most human thing in the
 market, **the queue**. At every price, orders wait in line, first come first
 served. Whoever is at the front trades first; everyone behind waits, and
-mostly waits in vain, because on a real book about 99.7% of orders are
+mostly waits in vain, because on a real book about 99% of orders are
 cancelled, not filled. The line itself (who is ahead of whom, how long they
 have waited, who gets paid) is where the market's texture lives, and it is
 invisible in almost every public feed.
@@ -47,11 +46,11 @@ starts from.
 Things worth waiting for: a **sweep** (one aggressive order eating through
 several price levels, queue after queue emptying up the book, and the price
 simply *is* somewhere else afterward); the **refill**, as makers pour quotes
-back into the hole; **cancel storms**, when the flicker doubles because the
-quoting machines all change their minds at once; and on quiet nights, a
-market so thin that a single arriving order is an event. The piece notices
-these moments and, whenever its controls are showing, narrates them in one
-quiet line.
+back into the hole; **cancel storms**, when the flicker more than triples
+because the quoting machines all change their minds at once; and on quiet
+nights, a market so thin that a single arriving order is an event. The piece
+notices these moments and, whenever its controls are showing, narrates them in
+one quiet line.
 
 ![Simulated mode with a fixed seed: the synthetic market with its controls
 showing, the mid and spread in the gap, price rules and the tape
