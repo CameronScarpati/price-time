@@ -100,7 +100,18 @@ class FakeNode {
     },
   };
   setAttribute(): void {}
-  addEventListener(): void {}
+  private readonly clicks: ((e: unknown) => void)[] = [];
+  addEventListener(type: string, fn: (e: unknown) => void): void {
+    if (type === "click") this.clicks.push(fn);
+  }
+  /** As a browser does it: a pointer's click focuses, and counts from 1. */
+  click(detail = 1): void {
+    this.focus();
+    for (const fn of this.clicks) fn({ target: this, detail });
+  }
+  blur(): void {
+    if (page.activeElement === this) page.activeElement = null;
+  }
   appendChild<T>(child: T): T {
     if (child instanceof FakeNode) {
       this.children.push(child);
@@ -167,7 +178,7 @@ function makeUi(reduced = false, hud = false): { ui: Ui; root: FakeNode } {
   const root = new FakeNode();
   const worker = { addEventListener: () => {}, postMessage: () => {} };
   const frameStats = () => ({ p50: 8, p95: 9, p99: 10, over16_7: 0 });
-  const renderer = { camera: { detached: false }, frameStats };
+  const renderer = { camera: { detached: false, recenter: () => {} }, frameStats };
   const ui = new Ui(
     root as unknown as HTMLElement,
     worker as unknown as Worker,
@@ -405,7 +416,7 @@ describe("Ui inspector", () => {
       postMessage: (msg: MainToWorker) => void posted.push(msg),
     };
     const renderer = {
-      camera: { detached: false },
+      camera: { detached: false, recenter: () => {} },
       layoutParams: {
         centerTick: 1000,
         pxPerTick: 8,
@@ -431,7 +442,7 @@ describe("Ui inspector", () => {
     };
     const reply = (token: number, result: InspectionResult | null) =>
       onMessage({ data: { type: "inspection", token, result } });
-    return { ui, inspector: root.find("inspector"), posted, lastAsk, reply };
+    return { ui, root, inspector: root.find("inspector"), posted, lastAsk, reply };
   }
 
   const order = (id: number, side: Side, tick: number): InspectionResult => ({
@@ -480,6 +491,23 @@ describe("Ui inspector", () => {
     ui.onMeta(meta(null));
     expect(posted[posted.length - 1]).toMatchObject({ type: "watch", id: 2 });
   });
+
+  it("closes when the follow button takes the view back", () => {
+    const { ui, root, inspector, lastAsk, reply } = makeInspectorUi();
+    ui.inspectAt(410, 392);
+    reply(lastAsk().token, order(2, Side.Ask, 1001));
+    expect(inspector.style.opacity).toBe("1");
+    root.find("follow-chip").click();
+    expect(inspector.style.opacity).toBe("0");
+  });
+
+  it("asks for no order behind the open explainer", () => {
+    const { ui, root, posted } = makeInspectorUi();
+    root.find("controls chrome").children[2].click();
+    expect(ui.explainerOpen()).toBe(true);
+    ui.inspectAt(410, 392);
+    expect(posted.filter((m) => m.type === "inspect")).toEqual([]);
+  });
 });
 
 describe("Ui keys and the explainer", () => {
@@ -523,6 +551,20 @@ describe("Ui keys and the explainer", () => {
     press("Escape");
     expect(ui.explainerOpen()).toBe(false);
     expect(page.activeElement).toBe(before);
+  });
+
+  it("leaves Space to the pause after a pointer used the buttons", () => {
+    const { root } = makeUi();
+    const explain = root.find("controls chrome").children[2];
+    explain.click();
+    root.find("explainer").find("control-button explainer-close").click();
+    expect(page.activeElement).not.toBe(explain);
+    root.find("follow-chip").click();
+    expect(page.activeElement).toBe(null);
+    // Pressed by a key, the opener gets the focus back.
+    explain.click(0);
+    press("Escape");
+    expect(page.activeElement).toBe(explain);
   });
 
   it("discloses what the picture leaves out or draws at a limit", () => {

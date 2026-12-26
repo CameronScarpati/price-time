@@ -137,12 +137,20 @@ export class Ui {
       this.controls,
       this.narrow.matches ? "what is this?" : "what am I looking at?",
     );
-    explainButton.addEventListener("click", () => this.toggleExplainer(true));
+    explainButton.addEventListener("click", (e) => {
+      // Pressed by a pointer, it gives the focus up: closing the panel would
+      // hand it back, and Space would open the panel again, not pause.
+      if (e.detail > 0) explainButton.blur();
+      this.toggleExplainer(true);
+    });
     el("span", "credit", this.controls, "a piece by Cameron Scarpati · data: Bitstamp");
 
     this.followChip = el("button", "follow-chip", root, "↩ follow the market");
     this.followChip.addEventListener("click", () => {
       this.renderer().camera.recenter();
+      this.closeInspector();
+      // The button goes away; left with the focus it would keep taking Space.
+      this.followChip.blur();
       this.engage();
     });
 
@@ -338,7 +346,8 @@ export class Ui {
   inspectAt(clientX: number, clientY: number, slopPx: number = HIT_SLOP_PX.mouse): void {
     const r = this.renderer();
     const hit = hitTest(clientX, clientY, r.layoutParams, r.bestBid, r.bestAsk, slopPx);
-    if (hit === null) {
+    // Under the explainer the book cannot be pointed at.
+    if (hit === null || this.explainerOpen()) {
       // Bump the token so an in-flight reply can't resurrect the box after
       // the pointer has already left the field.
       this.closeInspector();
